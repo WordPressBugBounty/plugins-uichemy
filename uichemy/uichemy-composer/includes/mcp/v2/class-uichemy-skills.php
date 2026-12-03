@@ -223,16 +223,20 @@ if ( ! class_exists( 'UiChemy_Skills' ) ) {
 					),
 				),
 				'improve-seo'             => array(
-					// Hidden while Settings > Features > SEO is off: the ability it
-					// teaches is not registered then.
-					'feature'     => 'seo',
-					'description' => 'Improve how the site does in search and AI answers: how UiChemy SEO works (SEO values are tags in page/site head code, and their precedence), finalising site settings (title template, social fallbacks, identity, permalinks), auditing and fixing every page (one H1, text in the HTML), silo site structure and orphan pages, schema (templates vs page vs section JSON-LD), redirects for missing pages, trust signals (author bios, generic AI copy), AEO, and what to hand over to the user (Search Console, backlinks). Read this when the user asks about SEO, rankings, Google not showing the site, meta titles or descriptions, Open Graph / share images, schema or structured data, sitemaps, redirects, 404s or permalinks.',
-					'keywords'    => array( 'seo', 'search', 'google', 'ranking', 'meta title', 'meta description', 'open graph', 'og image', 'share image', 'schema', 'structured data', 'json-ld', 'faq schema', 'sitemap', 'robots', 'redirect', '404', 'permalink', 'canonical', 'noindex', 'silo', 'aeo', 'llms.txt', 'h1', 'orphan pages', 'internal links', 'breadcrumbs', 'alt text', 'author bio', 'e-e-a-t', 'search console', 'backlinks', 'indexing', 'not indexed' ),
+					// Shown while SEO or Agent Ready is on (Settings > Features): its AEO
+					// section is the Agent Ready playbook.
+					'feature'     => array( 'seo', 'agent_ready' ),
+					'description' => 'Improve how the site does in search and AI answers: how UiChemy SEO works (SEO values are tags in page/site head code, and their precedence), finalising site settings (title template, social fallbacks, identity, permalinks), auditing and fixing every page (one H1, text in the HTML), silo site structure and orphan pages, schema (templates vs page vs section JSON-LD), redirects for missing pages, trust signals (author bios, generic AI copy), AEO and making the site agent ready (the Agent Ready playbook: robots and discovery, llms.txt, Markdown pages, browser AI tools, forms, audit), and what to hand over to the user (Search Console, backlinks). Read this when the user asks about SEO, AEO, making the site agent ready or AI-friendly, rankings, Google not showing the site, meta titles or descriptions, Open Graph / share images, schema or structured data, sitemaps, redirects, 404s or permalinks.',
+					'keywords'    => array( 'seo', 'search', 'google', 'ranking', 'meta title', 'meta description', 'open graph', 'og image', 'share image', 'schema', 'structured data', 'json-ld', 'faq schema', 'sitemap', 'robots', 'redirect', '404', 'permalink', 'canonical', 'noindex', 'silo', 'aeo', 'llms.txt', 'h1', 'orphan pages', 'internal links', 'breadcrumbs', 'alt text', 'author bio', 'e-e-a-t', 'search console', 'backlinks', 'indexing', 'not indexed', 'copy page', 'view as markdown', 'open in chatgpt', 'open in claude', 'agent ready', 'agent-ready', 'make my site agent ready', 'ai ready', 'ai friendly', 'ai agents', 'answer engine', 'webmcp', 'markdown pages', 'llms' ),
 					'files'       => array( 'skills/improve-seo.md' ),
 					'additional_parts' => array(
-						'scope-decision' => array(
+						'scope-decision'  => array(
 							'description' => 'Decide whether a tag belongs at site level or page level.',
 							'files'       => array( 'skills/shared/scope-decision.md' ),
+						),
+						'ai-page-actions' => array(
+							'description' => 'Optional, only when the user asks: add a "Copy page" button with a menu (Copy page, View as Markdown, Open in ChatGPT, Open in Claude) to docs, blog or any content page, reusing Agent Ready\'s existing .md pages. Tested drop-in code and where to place it.',
+							'files'       => array( 'skills/ai-page-actions.md' ),
 						),
 					),
 				),
@@ -294,7 +298,8 @@ if ( ! class_exists( 'UiChemy_Skills' ) ) {
 			// A skill for a switched-off feature teaches abilities that are not loaded.
 			if ( is_array( $skills ) && function_exists( 'uich_feature_enabled' ) ) {
 				foreach ( $skills as $slug => $skill ) {
-					if ( ! empty( $skill['feature'] ) && ! uich_feature_enabled( $skill['feature'] ) ) {
+					// A skill tied to features shows while any one of them is on.
+					if ( ! empty( $skill['feature'] ) && ! array_filter( (array) $skill['feature'], 'uich_feature_enabled' ) ) {
 						unset( $skills[ $slug ] );
 					}
 				}

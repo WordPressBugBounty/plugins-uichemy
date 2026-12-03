@@ -21,7 +21,7 @@ What UiChemy SEO gives you:
 | Structured data | One JSON-LD `@graph` per page: Organization/Person, WebSite, WebPage, BreadcrumbList, Article, Product automatically, plus templates and page/section JSON-LD | see §5 |
 | Sitemap & robots.txt | Keeps WordPress's `/wp-sitemap.xml` in step; robots.txt through WordPress | `update-site-settings` · `get-crawl-status` |
 | Redirects & 404s | 301/302/307/410/451 redirects; automatic redirects on slug change and trash; a log of missing pages | `add-redirect` · `list-404s` |
-| AEO | `/llms.txt`, a Markdown copy of each page, discovery files and browser AI tools (Agent Ready) | `AgentReady::audit` / `listSettings` / `updateSettings`, page and llms.txt edits; see section 9 |
+| AEO / agent ready | robots and discovery, `/llms.txt`, Markdown pages, browser AI tools, forms and the Copy page menu (Agent Ready) | the seven-step playbook in section 9 |
 | Audits | ~45 checks per page plus a site-wide inbox | `audit-site-seo` · `audit-page-seo` |
 
 **Precedence — highest wins, per value:**
@@ -171,34 +171,83 @@ Search engines and AI answers favour content that clearly comes from people who 
 
 ---
 
-## 9. AEO - Agent Ready
+## 9. AEO - Agent Ready (make the site agent ready)
 
-AEO is how well AI assistants (ChatGPT, Claude, Gemini, Perplexity) understand, quote and link the site. Clear titles, descriptions, schema and real facts help AI answers more than any file does, so do sections 2–8 first. Then make the site easy for AI to read and use. Keep a page out of everything AI reads with `<meta name="uichemy:ai" content="exclude">` in its head code.
+**Use this section when the user asks to "make my site agent ready", "optimise my AEO", "make the site AI-friendly" or similar.** Follow the seven steps below in order. AEO is how well AI assistants (ChatGPT, Claude, Gemini, Perplexity) find, read, quote and use the site.
 
-**Agent Ready** (Pro; UiChemy > Agent Ready, also Settings > Features) is the AEO part of UiChemy, moved out of SEO into its own tab. It handles `/llms.txt`, the Markdown copy of every public page (`page.md`, or `Accept: text/markdown`), the discovery files and links, and WebMCP (tools and forms AI in the visitor's browser can use). It is **off by default**: switching it on is the site owner's choice. If it is off, explain what it adds and ask them to turn it on in UiChemy > Agent Ready; do not switch it on yourself.
+**Agent Ready** (UiChemy > Agent Ready, also Settings > Features) does all of it. It is **off by default**, and switching it on is the site owner's choice: if `AgentReady::listSettings()` shows it off, explain what it adds and ask them to turn it on; don't do it yourself. Clear titles, descriptions, schema and real facts (sections 2–8) help AI answers too, so fix those when the audit points at them.
 
-**What an AI agent can manage here** (all through the `AgentReady::` methods; check exact parameters with `search`):
-
-| Task | Methods |
+| Task | `AgentReady::` methods (check parameters with `search`) |
 |---|---|
-| Score the site | `audit` |
-| Every Agent Ready setting | `listSettings` (current values and defaults), `updateSettings(values: …)` |
-| `/llms.txt` | `getLlms`, `patchLlms(edits: [{find, replace}])`, `updateLlms(text: …)`, `updateLlms(mode: "generated")` |
-| A page's Markdown copy (`page.md`) | `getPageMd(post_id \| url)`, `patchPageMd(post_id, edits)`, `updatePageMd(post_id, markdown)` (empty `markdown` = automatic again) |
+| Every setting | `listSettings` (values and defaults), `updateSettings(values: …)`: send only the keys you change; lists replace the stored list |
+| `/llms.txt` | `getLlms`, `patchLlms(edits)`, `updateLlms(text)`, `updateLlms(mode: "generated")` |
+| A page's Markdown (`page.md`) | `getPageMd(post_id \| url)`, `patchPageMd(post_id, edits)`, `updatePageMd(post_id, markdown)` (empty = automatic again) |
+| Forms for AI | `listForms`, `updateForm(page_id, form_key, mode, tool, description)` |
+| Score and fixes | `audit(refresh: true)` |
 
-A patch is a list of literal find/replace pairs. If one `find` is not in the text, nothing is saved and the result says which edit missed, so read the text first and copy the exact words.
+A patch is a list of literal `{find, replace}` pairs; if any `find` is missing, nothing is saved, so read the text first.
 
-With Agent Ready on, in this order:
+### Step 1: Let AI agents in (robots.txt and discovery)
 
-1. **Score it.** `AgentReady::audit(refresh: true)` checks the live site as a logged-out AI agent and scores it 0–100; each check says what was seen and how to fix it. Fix the `fail`s, then the `warn`s, and run it again.
-2. **Business facts.** AI quotes the business info (name, summary, hours, locations, contacts, order and policy links) in `get_site_info`, llms.txt and the end of every Markdown page. It shares name, summary, email, phone and social profiles with SEO > Site Settings (section 2). The site owner fills the rest in Agent Ready > Setup, step 4 (Site information > Edit business info), or with Fill from my site; ask them for real hours and locations rather than inventing any.
-3. **llms.txt.** `AgentReady::listSettings()`, then `AgentReady::updateSettings(values: {llms: {...}})`: a one-line `summary`, a short `intro` and the `key_pages` (post IDs, the pages a visitor most needs: services, pricing, contact, booking). Send only the keys you change; lists replace the stored list. This keeps llms.txt automatic, so prefer it. Only when the owner wants the file written by hand: `AgentReady::getLlms()`, then `AgentReady::patchLlms(edits: [{find, replace}])` or `AgentReady::updateLlms(text: …)`; the file then no longer updates with the site, and `AgentReady::updateLlms(mode: "generated")` goes back.
-4. **Markdown pages.** `agent_pages.post_types` (empty = every public type), `agent_pages.exclude_patterns` for paths AI should not read (`/cart/*`, `/my-account/*`), and `agent_pages.include_noindex` (off by default: a noindex page is left out). Members-only, private, draft and password-protected content is never shared, whatever you set. To fix how one page reads, `AgentReady::getPageMd(post_id: …)` shows its copy; `AgentReady::patchPageMd(post_id: …, edits: [{find, replace}])` changes part of it and `AgentReady::updatePageMd(post_id: …, markdown: …)` replaces it with your own text, which then no longer follows changes to the page (an empty `markdown` goes back to the automatic copy). Prefer fixing the page itself; write a copy only when the automatic one reads badly.
-5. **Discovery and crawlers.** `discovery.*`: the link headers and `<link>` tags, the AI catalog, per-bot allow/block rules, and the content signals (`search`, `ai_input`, `ai_train`). Ask the owner before allowing `ai_train` (training on their content) or blocking a bot.
-6. **Forms for AI.** Composer forms (`data-atom-form`, see the `dynamic-loops-and-forms` skill) are listed in Agent Ready > Setup, step 5, each **off for AI** until the owner switches it on. Build them so an agent understands them: a `<label for>` (or `aria-label`) on every field, the right input `type` (`email`, `tel`, `date`, `number`), `required` where it is, `<option value>`s on selects. Changing a form's fields later switches AI sending off for it until the owner turns it on again.
-7. **Contact requests.** "Send a contact request" (`send_contact_request`) lets AI send the owner a booking, enquiry, quote or call-back request. Whether AI may send or change anything (`mcp.writes`) is the owner's switch on the Agent Ready screen; `updateSettings` never changes it, so do not try.
-8. **WebMCP tools.** AI running in a visitor's browser sees the site's tools (`search_site`, `get_page`, `get_site_info`, the forms switched on for AI, and any custom tools from Agent Ready > Tools). Every tool is public: it runs as a logged-out visitor, so it must only read or do what any visitor may. To add a tool the built-in ones do not cover (check stock, find a branch near a postcode, price a quote), build it with **UiChemy Module Studio** (the `extend-wordpress` skill): a Multi File Module that adds it on the `uichemy_agent_ready_tools` filter, as `$tools['name'] = array( 'title' => …, 'description' => …, 'input_schema' => array( 'type' => 'object', … ), 'run' => function ( array $args ) { … } )`. Keep inputs strict in the schema, return plain data, and never expose private data or change anything in `run`. Switching the module off removes the tool.
-9. **Check it as AI does.** Open `/llms.txt` and a few `page.md` addresses, and confirm each key page reads well as plain text: real headings, the facts in words (not only in images), no menus or cookie text.
+- `discovery.bots.default` is `"allow"`: one rule lets every AI agent in. Leave `discovery.bots.rules` empty unless the owner wants to block a specific agent.
+- Content signals: `discovery.content_signal.search` and `.ai_input` on, so AI may find the site and answer with it. Leave `.ai_train` (training on the content) off unless the owner says yes.
+- `discovery.link_headers`, `.head_links` and `.ai_catalog` on, so agents find the files below.
+- Open `/robots.txt` and confirm it has the `Content-Signal` and `LLMs-Txt` lines and no `Disallow: /` for AI agents (another plugin can add one). Also check that WordPress's "Discourage search engines" is off (section 2).
+
+### Step 2: llms.txt, filled in for this site
+
+- `llms.enabled` on. Keep the file automatic and give it context with `updateSettings(values: {llms: {…}})`:
+  - `summary`: one line on what the business is and who it serves;
+  - `intro`: two or three sentences on what a visitor can do here;
+  - `key_pages`: the post IDs a visitor most needs (services, pricing, products, contact, booking, FAQ).
+- Business facts (name, hours, locations, contacts, order and policy links) appear in llms.txt, `get_site_info` and every Markdown page. Ask the owner for real hours and locations; never invent them. They fill them in Agent Ready > Setup (Site information > Edit business info).
+- Read the result with `getLlms()`. Write the file by hand (`patchLlms` / `updateLlms`) only when the owner asks; it then stops updating with the site.
+
+### Step 3: Markdown pages for every public page
+
+- `agent_pages.enabled` and `agent_pages.md_urls` on. `agent_pages.post_types`: empty means every public type; when it lists types, include every type with real content (pages, posts, products, custom post types). Keep `agent_pages.archives.post_type` and `.taxonomy` on.
+- `agent_pages.exclude_patterns`: leave out personal or empty paths (`/cart/*`, `/checkout/*`, `/my-account/*`, thank-you pages). Members-only, private, draft and password-protected content is never shared.
+- Spot-check with `getPageMd`: the home page, each key page, one item of every post type (including custom post types) and a page with dynamic content (Twig loops, custom fields). Each should read well as plain text: real headings, facts in words, no menus or cookie text. Fix the page itself first; write a copy (`patchPageMd` / `updatePageMd`) only when the automatic one reads badly.
+
+### Step 4: WebMCP tools (plan now, ask, build last)
+
+AI running in a visitor's browser can use the site's tools. `mcp.enabled` (Browser AI) on gives the built-in ones: `search_site`, `get_page`, `get_site_info`, `list_languages`.
+
+1. **Plan.** Go through the key pages and list what a visitor would ask an AI to do there that the built-ins don't cover: check a price or stock, find the nearest branch, see opening times or availability, estimate a quote. For each, write one line: tool name, what it returns, which page it serves.
+2. **Ask.** Show the list to the user and build only the tools they approve.
+3. **Build after step 5**, with **UiChemy Module Studio** (the `extend-wordpress` skill), in one Multi File Module. Add **no JavaScript files**: each one is an extra request on every page. Pick the kind of tool:
+   - **Looks something up** (a price, stock, the nearest branch, opening times): a server tool added in PHP on the `uichemy_agent_ready_tools` filter, `$tools['name'] = array( 'title' => …, 'description' => …, 'input_schema' => array( 'type' => 'object', … ), 'run' => function ( array $args ) { … } )`. It adds no JavaScript: Agent Ready's own inline script already registers every server tool in the browser.
+   - **Acts on the page itself** (filter the list on screen, open a tab, fill a calculator): **inline JS** that calls `(document.modelContext || navigator.modelContext).registerTool({ name, description, inputSchema, execute })`, and does nothing when neither exists. Module Studio loads its `.js` files as separate files and strips scripts from HTML files, so print the script from the module's PHP instead: `add_action( 'wp_footer', … )` with `wp_print_inline_script_tag( $js )`, only on the pages that use it (`is_page( … )`). Keep it small and self-contained.
+   - Every tool is public and runs as a logged-out visitor: strict input schema, plain data back, never private data, and a server tool never changes anything. Tools appear in Agent Ready > Setup, step 4; switching the module off removes them.
+
+### Step 5: Forms that AI can fill and send
+
+- `discovery.webmcp.forms` on. `AgentReady::listForms()` lists every UiChemy form with its mode for AI.
+- For each form a visitor would want help with (contact, booking, quote, newsletter), call `updateForm`: a clear `tool` name (`book_table`), a one-line `description` of when to use it, and a mode:
+  - `"confirm"` (default): AI fills it in and the visitor presses Send.
+  - `"submit"`: AI sends it by itself. Only works while the owner has switched on **Let AI press Send** in Agent Ready (`mcp.writes`). Agents can't change that switch; ask the owner to turn it on if they want this.
+- Make forms easy for AI: a `<label for>` (or `aria-label`) on every field, the right input `type` (`email`, `tel`, `date`, `number`), `required` where it is, `<option value>`s on selects (see the `dynamic-loops-and-forms` skill). Changing a form's fields later switches it off for AI until it is set again.
+- `mcp.inbox.enabled` adds "Send a contact request" (bookings, enquiries, quotes, call-backs) for sites without a fitting form.
+
+Then build the WebMCP tools approved in step 4.
+
+### Step 6: "Copy page" menu on blog and docs pages (ask first)
+
+The dropdown next to a page title (Copy page, View as Markdown, Open in ChatGPT, Open in Claude) lets readers hand a page to their own AI.
+
+- **Scan:** find the content people read and might ask AI about:
+  - blog posts (`post`);
+  - docs, guide, tutorial, help, knowledge-base or FAQ custom post types;
+  - pages whose title or address says docs, guide, help or FAQ.
+  Note each one's single theme-builder template, if it has one.
+- **Ask** the user, listing what you found: "Add a 'Copy page' menu to the right of the title on these?" Add it only where they say yes.
+- **Add it** as the **`ai-page-actions`** part of this skill describes: the block once site-wide, then the placeholder on the title row of the single template (or each page), styled like the site.
+
+### Step 7: Audit and report
+
+- `AgentReady::audit(refresh: true)` checks the live site as a logged-out AI agent and scores it 0–100; each check says what it saw and how to fix it. Fix the `fail`s, then the `warn`s you can, and run it again.
+- Open `/llms.txt` and a few `page.md` addresses yourself, as an agent would.
+- Report the score, what you changed, and what only the owner can do: real business facts, turning on **Let AI press Send**, approving more tools, and any SEO fixes the audit names.
 
 ---
 

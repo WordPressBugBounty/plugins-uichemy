@@ -4,7 +4,7 @@ Tags: figma to wordpress, figma to elementor, figma to gutenberg, figma to brick
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.9.0
+Stable tag: 5.9.1
 License: GPLv3
 License URI: https://opensource.org/licenses/GPL-3.0
 
@@ -271,6 +271,19 @@ Community support on [WordPress.org](https://wordpress.org/support/plugin/uichem
 == Changelog ==
 
 ### View full changelog and upcoming features: [roadmap.uichemy.com](https://roadmap.uichemy.com/)
+
+= 5.9.1 = 2 December 2026
+- Added: Unread form submissions count in the dashboard sidebar.
+- Improved: Design panel moved to the left sidebar in the page editor.
+- Improved: Cleaner tablet and mobile previews in the page editor.
+- Improved: Agent Ready links, Markdown pages and contact requests.
+- Improved: Role Manager, White Label and Settings grouped in the sidebar.
+- Improved: Security for imports, templates, forms and custom code.
+- Fixed: Undo, renames and colour edits in Site styles.
+- Fixed: Entrance animation not showing on tall sections.
+- Fixed: Columns element not stacking into one column on phones.
+- Fixed: SEO tabs scrolling the page down when clicked.
+- Fixed: Various minor bugs and design improvements.
 
 = 5.9.0 = 27 November 2026
 - Added: New Agent Ready feature to help AI read and use your site efficiently.

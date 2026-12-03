@@ -29257,6 +29257,338 @@ body.uichemy-frontend-editor .uich-rp.uc-chrome :is(.uc-portal, .uc-pop-dark, [d
 .pf .pf-source-message { margin: 4px 0 0; font-size: 11px; line-height: 1.5; color: hsl(var(--muted-foreground)); }
 .pf .pf-source-message--overridden { color: hsl(var(--foreground)); }
 
+/*
+ * Layout for the DS controls inside WordPress field-group boxes. The controls themselves are DS
+ * components (styled by their own modules); this only arranges them and the few compositions the
+ * DS has no single component for (media picker, link row, repeater rows). Every value is a uc- token.
+ *
+ * Layout rule: every control fills its cell, the full row unless the field has a Width setting
+ * (the grid maths lives in uich-gf-style.css). The section itself is capped, so full width stays a
+ * comfortable form width.
+ */
+
+/* The DS scope paints its base surface; here the controls sit on WordPress's white box, the way they
+   sit on white cards in the dashboard (DS inputs are a translucent wash over what is behind them). */
+.uich-gf-ds.uc-scope { min-width: 0; background: transparent; font-family: var(--uc-font-sans); color: var(--uc-text-strong); }
+
+/* ── The cell ──────────────────────────────────────────────────────────────── */
+
+.uich-gf-ds-cell { min-width: 0; }
+/* On / off in a settings row: the state text, then the control at the right edge. */
+.uich-gf-labels-left > .uich-gf-wrap-true_false .uich-gf-ds-bool { flex-direction: row-reverse; color: var(--uc-text-muted); }
+
+/* The PHP label and help text, brought in line with DS Label / hint. */
+.uich-gf-row-ds > label.uich-gf-label,
+.uich-gf-row-ds > .uich-gf-label-col > label.uich-gf-label {
+	font-family: var(--uc-font-sans, inherit);
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--uc-text-strong);
+}
+.uich-gf-row-ds .uich-gf-instruction { margin: 0; font-size: 12px; line-height: 1.45; color: var(--uc-text-muted); }
+.uich-gf-row-ds .uich-gf-input-wrap > .uich-gf-instruction,
+.uich-gf-row-ds .uich-gf-field-error { margin: 6px 0 0; }
+.uich-gf-row-ds .uich-gf-field-error { font-size: 12px; color: var(--uc-danger); }
+
+/* The value inputs that carry the POST data. WordPress's forms.css gives checkbox / radio inputs a
+   display value, which beats the `hidden` attribute, so they must be hidden explicitly. */
+.uich-gf-ds input[hidden],
+.uich-gf-ds select[hidden] { display: none !important; }
+
+/* ── Selects ───────────────────────────────────────────────────────────────── */
+
+.uich-gf-ds .uich-gf-ds-select,
+.uich-gf-ds .uich-gf-ds-multi { width: 100%; min-width: 0; }
+.uich-gf-ds-chips { display: flex; flex-wrap: wrap; gap: var(--uc-space-4); min-width: 0; }
+.uich-gf-ds-multi[class] { height: auto; min-height: var(--uc-control-h-md); padding-block: var(--uc-space-4); }
+
+.uich-gf-ds-pop[class] { box-sizing: border-box; min-width: var(--radix-popover-trigger-width); padding: var(--uc-space-4); }
+.uich-gf-ds-pop__search { padding: var(--uc-space-4) var(--uc-space-4) var(--uc-space-6); }
+.uich-gf-ds-pop__list { max-height: 260px; overflow-y: auto; }
+.uich-gf-ds-pop__opt { display: flex; align-items: center; gap: var(--uc-space-8); padding: var(--uc-space-6) var(--uc-space-8); border-radius: var(--uc-radius-6); font-size: var(--uc-text-sm); cursor: pointer; }
+.uich-gf-ds-pop__opt:hover { background: rgba(255, 255, 255, 0.08); }
+.uich-gf-ds-pop__empty { margin: 0; padding: var(--uc-space-10); font-size: var(--uc-text-xs); color: var(--uc-text-muted); }
+
+/* ── Checkbox / radio lists, true / false ──────────────────────────────────── */
+
+.uich-gf-ds-choices { display: flex; flex-direction: column; gap: var(--uc-space-8); }
+.uich-gf-ds-choices.is-row { flex-direction: row; flex-wrap: wrap; gap: var(--uc-space-8) var(--uc-space-20); }
+.uich-gf-ds-choice { display: inline-flex; align-items: center; gap: var(--uc-space-8); width: -moz-fit-content; width: fit-content; font-size: var(--uc-text-sm); color: var(--uc-text-strong); cursor: pointer; }
+/* "Select all" heads the list: a hairline sets it apart from the choices it controls. */
+.uich-gf-ds-choice--all { font-weight: var(--uc-weight-medium); }
+.uich-gf-ds-choices:not(.is-row) > .uich-gf-ds-choice--all { width: 100%; max-width: 240px; padding-bottom: var(--uc-space-8); border-bottom: 1px solid var(--uc-border-subtle); }
+.uich-gf-ds-bool { min-height: var(--uc-control-h-sm); }
+
+/* ── Range: slider + number box ────────────────────────────────────────────── */
+
+/* The DS input is `width: 100%` at [class] strength, hence the [class]. */
+.uich-gf-ds-range { display: flex; align-items: center; gap: var(--uc-space-12); height: var(--uc-control-h-md); }
+.uich-gf-ds-range > :first-child { flex: 1 1 auto; min-width: 0; }
+.uich-gf-ds-range .uich-gf-ds-range__num[class] { flex: none; width: 88px; }
+
+/* ── Colour ────────────────────────────────────────────────────────────────── */
+
+.uich-gf-ds-swatch { position: relative; display: block; width: 18px; height: 18px; border-radius: var(--uc-radius-4); box-shadow: inset 0 0 0 1px var(--uc-border); overflow: hidden; }
+.uich-gf-ds-swatch input[type="color"] { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); padding: 0; border: 0; opacity: 0; cursor: pointer; }
+
+/* ── Date / time: one icon (the DS one, on the left); the field opens the picker ── */
+
+.uich-gf-ds-date::-webkit-calendar-picker-indicator { display: none; }
+.uich-gf-ds-date { cursor: pointer; }
+
+/*
+ * ── Image / file / link ───────────────────────────────────────────────────────
+ * The anatomy of the DS FileUpload: an empty, compact zone (icon · text · button), then a file row
+ * (thumb or glyph · name and details · actions).
+ */
+.uich-gf-ds-zone {
+	display: flex;
+	align-items: center;
+	gap: var(--uc-space-12);
+	min-width: 0;
+	padding: var(--uc-space-12);
+	border-radius: var(--uc-radius-md);
+	border: 1px dashed var(--uc-border-strong);
+	/* The inputs' own fill (not FileUpload's sunken grey): an empty field reads like its neighbours. */
+	background: var(--uc-surface-overlay);
+	cursor: pointer;
+	transition: border-color var(--uc-dur-fast) var(--uc-ease-standard);
+}
+.uich-gf-ds-zone:hover { border-color: var(--uc-text-subtle); }
+.uich-gf-ds-zone:focus-within { border-color: var(--uc-text-muted); }
+.uich-gf-ds-zone__icon {
+	flex: none; display: grid; place-items: center; width: 32px; height: 32px;
+	border-radius: var(--uc-radius-pill); background: var(--uc-surface-raised);
+	box-shadow: inset 0 0 0 1px var(--uc-border-subtle); color: var(--uc-text-muted);
+}
+.uich-gf-ds-zone__text { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--uc-space-2); min-width: 0; }
+.uich-gf-ds-zone__title { font-size: var(--uc-text-sm); font-weight: var(--uc-weight-medium); line-height: var(--uc-leading-snug); color: var(--uc-text-strong); }
+.uich-gf-ds-zone__hint { font-size: var(--uc-text-xs); line-height: var(--uc-leading-snug); color: var(--uc-text-muted); }
+
+.uich-gf-ds-file {
+	display: flex;
+	align-items: center;
+	gap: var(--uc-space-12);
+	min-width: 0;
+	/* The empty zone's padding, so choosing a file swaps one for the other without a jump. */
+	padding: var(--uc-space-12) var(--uc-space-8) var(--uc-space-12) var(--uc-space-12);
+	border-radius: var(--uc-radius-md);
+	background: var(--uc-surface-raised);
+	box-shadow: inset 0 0 0 1px var(--uc-border);
+}
+.uich-gf-ds-file__icon {
+	flex: none; display: grid; place-items: center; width: 32px; height: 32px;
+	border-radius: var(--uc-radius-sm); background: var(--uc-surface-sunken); color: var(--uc-text-muted);
+}
+.uich-gf-ds-file__thumb { flex: none; display: block; width: 32px; height: 32px; border-radius: var(--uc-radius-sm); -o-object-fit: cover; object-fit: cover; background: var(--uc-surface-sunken); }
+/* An image field is about the picture: a larger preview. */
+.uich-gf-ds-file.is-image .uich-gf-ds-file__thumb { width: 56px; height: 56px; }
+.uich-gf-ds-file__meta { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--uc-space-2); min-width: 0; }
+.uich-gf-ds-file__name,
+.uich-gf-ds-file__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uich-gf-ds-file__name { font-size: var(--uc-text-sm); font-weight: var(--uc-weight-medium); color: var(--uc-text-strong); }
+.uich-gf-ds-file__sub { font-size: var(--uc-text-xs); line-height: var(--uc-leading-snug); color: var(--uc-text-muted); }
+.uich-gf-ds-file__sub a { color: inherit; text-decoration: none; }
+.uich-gf-ds-file__sub a:hover { color: var(--uc-text-strong); text-decoration: underline; }
+.uich-gf-ds-file__actions { flex: none; display: flex; align-items: center; gap: var(--uc-space-4); }
+
+/* Set link: drawn like a filled DS input (same fill, ring, radius and height as .shell). */
+.uich-gf-ds-linkrow {
+	display: flex;
+	align-items: center;
+	gap: var(--uc-space-8);
+	min-width: 0;
+	height: var(--uc-input-h, var(--uc-control-h-md));
+	padding: 0 var(--uc-space-4) 0 var(--uc-input-px, var(--uc-space-12));
+	border-radius: var(--uc-input-radius, var(--uc-radius-md));
+	background: var(--uc-surface-overlay);
+	box-shadow: inset 0 0 0 1px var(--uc-border-strong), var(--uc-shadow-input);
+	/* The inputs' own size: a set link reads as a filled field. */
+	font-size: var(--uc-text-base);
+}
+.uich-gf-ds-linkrow__icon { flex: none; display: inline-flex; color: var(--uc-text-muted); }
+.uich-gf-ds-linkrow__text { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--uc-space-8); min-width: 0; white-space: nowrap; }
+.uich-gf-ds-linkrow__title { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-weight: var(--uc-weight-medium); color: var(--uc-text-strong); }
+.uich-gf-ds-linkrow__url { min-width: 0; font-size: var(--uc-text-sm); overflow: hidden; text-overflow: ellipsis; color: var(--uc-text-muted); text-decoration: none; }
+.uich-gf-ds-linkrow__url:hover { color: var(--uc-text-strong); text-decoration: underline; }
+.uich-gf-ds-linkrow__flag { flex: none; font-size: var(--uc-text-xs); color: var(--uc-text-muted); }
+.uich-gf-ds-linkrow__actions { flex: none; display: flex; align-items: center; gap: var(--uc-space-2); }
+
+/* Empty link: a select-shaped trigger, icon and placeholder side by side. */
+.uich-gf-ds-link-empty[class] { width: 100%; }
+.uich-gf-ds-link-empty > span:first-child { display: inline-flex; align-items: center; gap: var(--uc-space-8); }
+.uich-gf-ds-linkpop[class] { width: 320px; padding: 0; }
+.uich-gf-ds-linkpop__body { display: flex; flex-direction: column; gap: var(--uc-space-6); padding: var(--uc-space-12); }
+.uich-gf-ds-linkpop__body .uich-gf-ds-choice { margin-top: var(--uc-space-4); }
+.uich-gf-ds-linkpop__foot { display: flex; justify-content: space-between; gap: var(--uc-space-8); padding: var(--uc-space-10) var(--uc-space-12); border-top: 1px solid var(--uc-border-subtle); }
+
+/* ── Repeater: a card per row; inside, the same grid as the box ────────────── */
+
+.uich-gf-ds-rep { display: flex; flex-direction: column; gap: var(--uc-space-8); }
+.uich-gf-ds-rep__row { border-radius: var(--uc-radius-md); background: var(--uc-surface-raised); box-shadow: inset 0 0 0 1px var(--uc-border); }
+.uich-gf-ds-rep__head { display: flex; align-items: center; justify-content: space-between; gap: var(--uc-space-8); height: 40px; padding: 0 var(--uc-space-6) 0 var(--uc-space-14); border-bottom: 1px solid var(--uc-border-subtle); }
+.uich-gf-ds-rep__num { font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted); }
+.uich-gf-ds-rep__tools { display: inline-flex; gap: var(--uc-space-2); }
+.uich-gf-ds-rep__fields { display: flex; flex-wrap: wrap; gap: var(--uc-space-16) var(--uich-gf-gap-x, 16px); padding: var(--uc-space-14); }
+.uich-gf-ds-rep__field { display: flex; flex-direction: column; gap: var(--uc-space-6); flex: 1 1 100%; min-width: 0; }
+.uich-gf-ds-rep__field.uich-gf-has-width { flex: 0 0 calc(var(--uich-gf-w) * 1% - (100 - var(--uich-gf-w)) * var(--uich-gf-gap-x, 16px) / 100); }
+@container uich-gf (max-width: 560px) {
+	.uich-gf-ds-rep__field.uich-gf-has-width { flex-basis: 100%; }
+}
+.uich-gf-ds-rep__foot { display: flex; align-items: center; gap: var(--uc-space-10); }
+.uich-gf-ds-help { margin: 0; font-size: var(--uc-text-xs); color: var(--uc-text-muted); }
+.uich-gf-ds-req { color: var(--uc-danger); }
+
+/* ── Pickers: post object, page link, user (searchable, in the dark DS dropdown) ── */
+
+.uich-gf-ds-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.uich-gf-ds-pop__opt {
+	all: unset;
+	box-sizing: border-box;
+	display: flex; align-items: center; justify-content: space-between; gap: var(--uc-space-8);
+	width: 100%; padding: var(--uc-space-6) var(--uc-space-8);
+	border-radius: var(--uc-radius-6); font-size: var(--uc-text-sm); cursor: pointer;
+}
+button.uich-gf-ds-pop__opt:hover,
+button.uich-gf-ds-pop__opt:focus-visible { background: rgba(255, 255, 255, 0.08); }
+button.uich-gf-ds-pop__opt[aria-selected="true"] { font-weight: var(--uc-weight-medium); }
+.uich-gf-ds-pop__opt.is-muted { color: var(--uc-text-muted); }
+.uich-gf-ds-pop__group {
+	margin: var(--uc-space-8) 0 var(--uc-space-2); padding: 0 var(--uc-space-8);
+	font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted);
+}
+.uich-gf-ds-pop__empty { display: flex; align-items: center; gap: var(--uc-space-6); }
+.uich-gf-ds-pop__more {
+	all: unset; box-sizing: border-box; display: block; width: 100%;
+	padding: var(--uc-space-8); text-align: center; border-radius: var(--uc-radius-6);
+	font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted); cursor: pointer;
+}
+.uich-gf-ds-pop__more:hover,
+.uich-gf-ds-pop__more:focus-visible { color: var(--uc-text-strong); background: rgba(255, 255, 255, 0.08); }
+
+/* A long term list scrolls instead of pushing the box down. */
+.uich-gf-ds-scrollbox { max-height: 232px; overflow-y: auto; padding: var(--uc-space-10) var(--uc-space-12); border-radius: var(--uc-radius-md); box-shadow: inset 0 0 0 1px var(--uc-border); }
+
+/* Password: the show / hide button sits in the field's trailing slot. */
+.uich-gf-ds-password[class] { padding-right: var(--uc-space-2); }
+
+/* ── Relationship ──────────────────────────────────────────────────────────── */
+
+.uich-gf-ds-rel { display: flex; flex-direction: column; gap: var(--uc-space-8); min-width: 0; }
+.uich-gf-ds-rel__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--uc-space-8); }
+.uich-gf-ds-rel__search { flex: 1 1 240px; min-width: 0; }
+.uich-gf-ds-rel__pt[class],
+.uich-gf-ds-rel__tax[class] { flex: 0 0 auto; width: 200px; }
+.uich-gf-ds-rel__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--uich-gf-gap-x, 16px); }
+@container uich-gf (max-width: 560px) {
+	.uich-gf-ds-rel__cols { grid-template-columns: minmax(0, 1fr); }
+}
+.uich-gf-ds-rel__col { display: flex; flex-direction: column; min-width: 0; border-radius: var(--uc-radius-md); background: var(--uc-surface-raised); box-shadow: inset 0 0 0 1px var(--uc-border); overflow: hidden; }
+.uich-gf-ds-rel__head {
+	display: flex; align-items: center; justify-content: space-between; gap: var(--uc-space-8);
+	height: 36px; padding: 0 var(--uc-space-12); border-bottom: 1px solid var(--uc-border-subtle);
+	font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted);
+}
+.uich-gf-ds-rel__count { color: var(--uc-text-muted); }
+.uich-gf-ds-rel__list { height: 240px; overflow-y: auto; padding: var(--uc-space-4); }
+.uich-gf-ds-rel__list .uich-gf-ds-pop__empty { padding: var(--uc-space-10) var(--uc-space-8); }
+.uich-gf-ds-rel__list .uich-gf-ds-pop__more { color: var(--uc-text-muted); }
+.uich-gf-ds-rel__list .uich-gf-ds-pop__more:hover { color: var(--uc-text-strong); background: var(--uc-surface-sunken); }
+.uich-gf-ds-rel__item {
+	box-sizing: border-box;
+	display: flex; align-items: center; gap: var(--uc-space-8);
+	width: 100%; min-height: 32px; padding: var(--uc-space-4) var(--uc-space-8);
+	border: 0; border-radius: var(--uc-radius-6); background: none;
+	font: inherit; font-size: var(--uc-text-sm); color: var(--uc-text-strong); text-align: left;
+}
+button.uich-gf-ds-rel__item { cursor: pointer; }
+button.uich-gf-ds-rel__item > svg { flex: none; margin-left: auto; color: var(--uc-text-subtle); opacity: 0; }
+button.uich-gf-ds-rel__item:hover:not(:disabled),
+button.uich-gf-ds-rel__item:focus-visible { background: var(--uc-surface-sunken); }
+button.uich-gf-ds-rel__item:hover:not(:disabled) > svg,
+button.uich-gf-ds-rel__item:focus-visible > svg { opacity: 1; }
+button.uich-gf-ds-rel__item:focus-visible { outline: 1px solid var(--uc-brand); outline-offset: -1px; }
+button.uich-gf-ds-rel__item:disabled { cursor: default; color: var(--uc-text-subtle); }
+button.uich-gf-ds-rel__item.is-picked > svg { opacity: 1; color: var(--uc-text-muted); }
+.uich-gf-ds-rel__item.is-selected { padding-right: var(--uc-space-2); }
+.uich-gf-ds-rel__item.is-selected:hover { background: var(--uc-surface-sunken); }
+.uich-gf-ds-rel__tools { flex: none; display: inline-flex; margin-left: auto; opacity: 0; }
+.uich-gf-ds-rel__item.is-selected:hover .uich-gf-ds-rel__tools,
+.uich-gf-ds-rel__item.is-selected:focus-within .uich-gf-ds-rel__tools { opacity: 1; }
+.uich-gf-ds-rel__thumb { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--uc-radius-4); -o-object-fit: cover; object-fit: cover; background: var(--uc-surface-sunken); color: var(--uc-text-subtle); }
+
+/*
+ * ── On / off fields as setting rows ───────────────────────────────────────────
+ * Label and help on the left, the switch or checkbox on the right, in a bordered row; consecutive
+ * full-width ones join into one list with hairlines between (the settings-list pattern). The row's
+ * padding is the grid gutter, so the outline is a pseudo-element inset by that gutter.
+ */
+@supports (grid-template-rows: subgrid) {
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) {
+		--_inset-x: calc(var(--uich-gf-gap-x, 16px) / 2);
+		--_inset-b: var(--uich-gf-gap-y, 24px);
+		position: relative;
+		grid-template-rows: auto auto;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-content: center;
+		-moz-column-gap: var(--uc-space-16);
+		     column-gap: var(--uc-space-16);
+		min-height: 56px;
+		padding: var(--uc-space-12) calc(var(--_inset-x) + var(--uc-space-16)) calc(var(--_inset-b) + var(--uc-space-12));
+	}
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false)::before {
+		content: "";
+		position: absolute;
+		inset: 0 var(--_inset-x) var(--_inset-b);
+		border: 1px solid var(--uc-border);
+		border-radius: var(--uc-radius-md);
+		pointer-events: none;
+	}
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) > label.uich-gf-label { grid-row: 1; grid-column: 1; align-self: end; }
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) > .uich-gf-instruction { grid-row: 2; grid-column: 1; margin: 2px 0 0; }
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) > .uich-gf-input-wrap { grid-row: 1 / span 2; grid-column: 2; align-self: center; margin: 0; }
+	/* No help text: the label alone, centred on the control. */
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false):not(:has(> .uich-gf-instruction)) > label.uich-gf-label { grid-row: 1 / span 2; align-self: center; }
+	/* The text that names the state reads first, the control sits at the row's right edge. */
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) .uich-gf-ds-bool { flex-direction: row-reverse; color: var(--uc-text-muted); }
+
+	/* Consecutive full-width ones: one list. */
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false):has(+ .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):not(.uich-gf-cond-hidden) > .uich-gf-wrap-true_false) {
+		--_inset-b: 0px;
+	}
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false):has(+ .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):not(.uich-gf-cond-hidden) > .uich-gf-wrap-true_false)::before {
+		border-bottom: 0;
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false) + .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false)::before {
+		border-top-color: var(--uc-border-subtle);
+		border-top-left-radius: 0;
+		border-top-right-radius: 0;
+	}
+}
+
+/* Repeater sub-fields: the same 8px from label to control as the box's own rows. */
+.uich-gf-ds-rep__field { gap: var(--uich-gf-label-gap, 8px); }
+
+/* Right after a reorder: the moved post stays highlighted with its buttons; other rows keep their
+   buttons off (and unclickable) until the pointer moves. */
+.uich-gf-ds-rel__item.is-selected.is-moved { background: var(--uc-surface-sunken); }
+.uich-gf-ds-rel__item.is-selected.is-moved .uich-gf-ds-rel__tools { opacity: 1; }
+.uich-gf-ds-rel__list.is-moving .uich-gf-ds-rel__item.is-selected:not(.is-moved):hover { background: none; }
+.uich-gf-ds-rel__list.is-moving .uich-gf-ds-rel__item.is-selected:not(.is-moved) .uich-gf-ds-rel__tools { opacity: 0; pointer-events: none; }
+
+/* Builder-only: focus is distinct from selection; indentation remains depth-led. */
+.uipb-layers .uipb-layer:focus-visible {
+  outline: 2px solid var(--uc-border-focus, var(--uc-brand));
+  outline-offset: -2px;
+}
+.uipb-layers .uipb-layer[aria-selected='true'] .uipb-layer__name { font-weight: 600; }
+.uipb-layers .uipb-layer { flex-shrink: 0; }
+.uipb-layers .uipb-layer__icon { pointer-events: none; }
+/* No vertical guide lines down the nesting levels: the indent and the caret
+   already show depth, and the lines made the tree busy. */
+
 /* Info tips: the small "i" next to titles and options. */
 .useo-tiplabel { display: inline-flex; align-items: center; gap: 6px; }
 .useo-info { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 999px; color: var(--uc-fg-muted, #757575); cursor: help; flex: none; vertical-align: middle; }
@@ -29601,338 +29933,6 @@ body.uichemy-frontend-editor .uich-rp.uc-chrome :is(.uc-portal, .uc-pop-dark, [d
 
 /* Gutenberg's toolbar fills every icon path; keep the SEO mark an outline. */
 .useo-seo-mark, .useo-seo-mark * { fill: none !important; }
-
-/*
- * Layout for the DS controls inside WordPress field-group boxes. The controls themselves are DS
- * components (styled by their own modules); this only arranges them and the few compositions the
- * DS has no single component for (media picker, link row, repeater rows). Every value is a uc- token.
- *
- * Layout rule: every control fills its cell, the full row unless the field has a Width setting
- * (the grid maths lives in uich-gf-style.css). The section itself is capped, so full width stays a
- * comfortable form width.
- */
-
-/* The DS scope paints its base surface; here the controls sit on WordPress's white box, the way they
-   sit on white cards in the dashboard (DS inputs are a translucent wash over what is behind them). */
-.uich-gf-ds.uc-scope { min-width: 0; background: transparent; font-family: var(--uc-font-sans); color: var(--uc-text-strong); }
-
-/* ── The cell ──────────────────────────────────────────────────────────────── */
-
-.uich-gf-ds-cell { min-width: 0; }
-/* On / off in a settings row: the state text, then the control at the right edge. */
-.uich-gf-labels-left > .uich-gf-wrap-true_false .uich-gf-ds-bool { flex-direction: row-reverse; color: var(--uc-text-muted); }
-
-/* The PHP label and help text, brought in line with DS Label / hint. */
-.uich-gf-row-ds > label.uich-gf-label,
-.uich-gf-row-ds > .uich-gf-label-col > label.uich-gf-label {
-	font-family: var(--uc-font-sans, inherit);
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--uc-text-strong);
-}
-.uich-gf-row-ds .uich-gf-instruction { margin: 0; font-size: 12px; line-height: 1.45; color: var(--uc-text-muted); }
-.uich-gf-row-ds .uich-gf-input-wrap > .uich-gf-instruction,
-.uich-gf-row-ds .uich-gf-field-error { margin: 6px 0 0; }
-.uich-gf-row-ds .uich-gf-field-error { font-size: 12px; color: var(--uc-danger); }
-
-/* The value inputs that carry the POST data. WordPress's forms.css gives checkbox / radio inputs a
-   display value, which beats the `hidden` attribute, so they must be hidden explicitly. */
-.uich-gf-ds input[hidden],
-.uich-gf-ds select[hidden] { display: none !important; }
-
-/* ── Selects ───────────────────────────────────────────────────────────────── */
-
-.uich-gf-ds .uich-gf-ds-select,
-.uich-gf-ds .uich-gf-ds-multi { width: 100%; min-width: 0; }
-.uich-gf-ds-chips { display: flex; flex-wrap: wrap; gap: var(--uc-space-4); min-width: 0; }
-.uich-gf-ds-multi[class] { height: auto; min-height: var(--uc-control-h-md); padding-block: var(--uc-space-4); }
-
-.uich-gf-ds-pop[class] { box-sizing: border-box; min-width: var(--radix-popover-trigger-width); padding: var(--uc-space-4); }
-.uich-gf-ds-pop__search { padding: var(--uc-space-4) var(--uc-space-4) var(--uc-space-6); }
-.uich-gf-ds-pop__list { max-height: 260px; overflow-y: auto; }
-.uich-gf-ds-pop__opt { display: flex; align-items: center; gap: var(--uc-space-8); padding: var(--uc-space-6) var(--uc-space-8); border-radius: var(--uc-radius-6); font-size: var(--uc-text-sm); cursor: pointer; }
-.uich-gf-ds-pop__opt:hover { background: rgba(255, 255, 255, 0.08); }
-.uich-gf-ds-pop__empty { margin: 0; padding: var(--uc-space-10); font-size: var(--uc-text-xs); color: var(--uc-text-muted); }
-
-/* ── Checkbox / radio lists, true / false ──────────────────────────────────── */
-
-.uich-gf-ds-choices { display: flex; flex-direction: column; gap: var(--uc-space-8); }
-.uich-gf-ds-choices.is-row { flex-direction: row; flex-wrap: wrap; gap: var(--uc-space-8) var(--uc-space-20); }
-.uich-gf-ds-choice { display: inline-flex; align-items: center; gap: var(--uc-space-8); width: -moz-fit-content; width: fit-content; font-size: var(--uc-text-sm); color: var(--uc-text-strong); cursor: pointer; }
-/* "Select all" heads the list: a hairline sets it apart from the choices it controls. */
-.uich-gf-ds-choice--all { font-weight: var(--uc-weight-medium); }
-.uich-gf-ds-choices:not(.is-row) > .uich-gf-ds-choice--all { width: 100%; max-width: 240px; padding-bottom: var(--uc-space-8); border-bottom: 1px solid var(--uc-border-subtle); }
-.uich-gf-ds-bool { min-height: var(--uc-control-h-sm); }
-
-/* ── Range: slider + number box ────────────────────────────────────────────── */
-
-/* The DS input is `width: 100%` at [class] strength, hence the [class]. */
-.uich-gf-ds-range { display: flex; align-items: center; gap: var(--uc-space-12); height: var(--uc-control-h-md); }
-.uich-gf-ds-range > :first-child { flex: 1 1 auto; min-width: 0; }
-.uich-gf-ds-range .uich-gf-ds-range__num[class] { flex: none; width: 88px; }
-
-/* ── Colour ────────────────────────────────────────────────────────────────── */
-
-.uich-gf-ds-swatch { position: relative; display: block; width: 18px; height: 18px; border-radius: var(--uc-radius-4); box-shadow: inset 0 0 0 1px var(--uc-border); overflow: hidden; }
-.uich-gf-ds-swatch input[type="color"] { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); padding: 0; border: 0; opacity: 0; cursor: pointer; }
-
-/* ── Date / time: one icon (the DS one, on the left); the field opens the picker ── */
-
-.uich-gf-ds-date::-webkit-calendar-picker-indicator { display: none; }
-.uich-gf-ds-date { cursor: pointer; }
-
-/*
- * ── Image / file / link ───────────────────────────────────────────────────────
- * The anatomy of the DS FileUpload: an empty, compact zone (icon · text · button), then a file row
- * (thumb or glyph · name and details · actions).
- */
-.uich-gf-ds-zone {
-	display: flex;
-	align-items: center;
-	gap: var(--uc-space-12);
-	min-width: 0;
-	padding: var(--uc-space-12);
-	border-radius: var(--uc-radius-md);
-	border: 1px dashed var(--uc-border-strong);
-	/* The inputs' own fill (not FileUpload's sunken grey): an empty field reads like its neighbours. */
-	background: var(--uc-surface-overlay);
-	cursor: pointer;
-	transition: border-color var(--uc-dur-fast) var(--uc-ease-standard);
-}
-.uich-gf-ds-zone:hover { border-color: var(--uc-text-subtle); }
-.uich-gf-ds-zone:focus-within { border-color: var(--uc-text-muted); }
-.uich-gf-ds-zone__icon {
-	flex: none; display: grid; place-items: center; width: 32px; height: 32px;
-	border-radius: var(--uc-radius-pill); background: var(--uc-surface-raised);
-	box-shadow: inset 0 0 0 1px var(--uc-border-subtle); color: var(--uc-text-muted);
-}
-.uich-gf-ds-zone__text { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--uc-space-2); min-width: 0; }
-.uich-gf-ds-zone__title { font-size: var(--uc-text-sm); font-weight: var(--uc-weight-medium); line-height: var(--uc-leading-snug); color: var(--uc-text-strong); }
-.uich-gf-ds-zone__hint { font-size: var(--uc-text-xs); line-height: var(--uc-leading-snug); color: var(--uc-text-muted); }
-
-.uich-gf-ds-file {
-	display: flex;
-	align-items: center;
-	gap: var(--uc-space-12);
-	min-width: 0;
-	/* The empty zone's padding, so choosing a file swaps one for the other without a jump. */
-	padding: var(--uc-space-12) var(--uc-space-8) var(--uc-space-12) var(--uc-space-12);
-	border-radius: var(--uc-radius-md);
-	background: var(--uc-surface-raised);
-	box-shadow: inset 0 0 0 1px var(--uc-border);
-}
-.uich-gf-ds-file__icon {
-	flex: none; display: grid; place-items: center; width: 32px; height: 32px;
-	border-radius: var(--uc-radius-sm); background: var(--uc-surface-sunken); color: var(--uc-text-muted);
-}
-.uich-gf-ds-file__thumb { flex: none; display: block; width: 32px; height: 32px; border-radius: var(--uc-radius-sm); -o-object-fit: cover; object-fit: cover; background: var(--uc-surface-sunken); }
-/* An image field is about the picture: a larger preview. */
-.uich-gf-ds-file.is-image .uich-gf-ds-file__thumb { width: 56px; height: 56px; }
-.uich-gf-ds-file__meta { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--uc-space-2); min-width: 0; }
-.uich-gf-ds-file__name,
-.uich-gf-ds-file__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.uich-gf-ds-file__name { font-size: var(--uc-text-sm); font-weight: var(--uc-weight-medium); color: var(--uc-text-strong); }
-.uich-gf-ds-file__sub { font-size: var(--uc-text-xs); line-height: var(--uc-leading-snug); color: var(--uc-text-muted); }
-.uich-gf-ds-file__sub a { color: inherit; text-decoration: none; }
-.uich-gf-ds-file__sub a:hover { color: var(--uc-text-strong); text-decoration: underline; }
-.uich-gf-ds-file__actions { flex: none; display: flex; align-items: center; gap: var(--uc-space-4); }
-
-/* Set link: drawn like a filled DS input (same fill, ring, radius and height as .shell). */
-.uich-gf-ds-linkrow {
-	display: flex;
-	align-items: center;
-	gap: var(--uc-space-8);
-	min-width: 0;
-	height: var(--uc-input-h, var(--uc-control-h-md));
-	padding: 0 var(--uc-space-4) 0 var(--uc-input-px, var(--uc-space-12));
-	border-radius: var(--uc-input-radius, var(--uc-radius-md));
-	background: var(--uc-surface-overlay);
-	box-shadow: inset 0 0 0 1px var(--uc-border-strong), var(--uc-shadow-input);
-	/* The inputs' own size: a set link reads as a filled field. */
-	font-size: var(--uc-text-base);
-}
-.uich-gf-ds-linkrow__icon { flex: none; display: inline-flex; color: var(--uc-text-muted); }
-.uich-gf-ds-linkrow__text { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--uc-space-8); min-width: 0; white-space: nowrap; }
-.uich-gf-ds-linkrow__title { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-weight: var(--uc-weight-medium); color: var(--uc-text-strong); }
-.uich-gf-ds-linkrow__url { min-width: 0; font-size: var(--uc-text-sm); overflow: hidden; text-overflow: ellipsis; color: var(--uc-text-muted); text-decoration: none; }
-.uich-gf-ds-linkrow__url:hover { color: var(--uc-text-strong); text-decoration: underline; }
-.uich-gf-ds-linkrow__flag { flex: none; font-size: var(--uc-text-xs); color: var(--uc-text-muted); }
-.uich-gf-ds-linkrow__actions { flex: none; display: flex; align-items: center; gap: var(--uc-space-2); }
-
-/* Empty link: a select-shaped trigger, icon and placeholder side by side. */
-.uich-gf-ds-link-empty[class] { width: 100%; }
-.uich-gf-ds-link-empty > span:first-child { display: inline-flex; align-items: center; gap: var(--uc-space-8); }
-.uich-gf-ds-linkpop[class] { width: 320px; padding: 0; }
-.uich-gf-ds-linkpop__body { display: flex; flex-direction: column; gap: var(--uc-space-6); padding: var(--uc-space-12); }
-.uich-gf-ds-linkpop__body .uich-gf-ds-choice { margin-top: var(--uc-space-4); }
-.uich-gf-ds-linkpop__foot { display: flex; justify-content: space-between; gap: var(--uc-space-8); padding: var(--uc-space-10) var(--uc-space-12); border-top: 1px solid var(--uc-border-subtle); }
-
-/* ── Repeater: a card per row; inside, the same grid as the box ────────────── */
-
-.uich-gf-ds-rep { display: flex; flex-direction: column; gap: var(--uc-space-8); }
-.uich-gf-ds-rep__row { border-radius: var(--uc-radius-md); background: var(--uc-surface-raised); box-shadow: inset 0 0 0 1px var(--uc-border); }
-.uich-gf-ds-rep__head { display: flex; align-items: center; justify-content: space-between; gap: var(--uc-space-8); height: 40px; padding: 0 var(--uc-space-6) 0 var(--uc-space-14); border-bottom: 1px solid var(--uc-border-subtle); }
-.uich-gf-ds-rep__num { font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted); }
-.uich-gf-ds-rep__tools { display: inline-flex; gap: var(--uc-space-2); }
-.uich-gf-ds-rep__fields { display: flex; flex-wrap: wrap; gap: var(--uc-space-16) var(--uich-gf-gap-x, 16px); padding: var(--uc-space-14); }
-.uich-gf-ds-rep__field { display: flex; flex-direction: column; gap: var(--uc-space-6); flex: 1 1 100%; min-width: 0; }
-.uich-gf-ds-rep__field.uich-gf-has-width { flex: 0 0 calc(var(--uich-gf-w) * 1% - (100 - var(--uich-gf-w)) * var(--uich-gf-gap-x, 16px) / 100); }
-@container uich-gf (max-width: 560px) {
-	.uich-gf-ds-rep__field.uich-gf-has-width { flex-basis: 100%; }
-}
-.uich-gf-ds-rep__foot { display: flex; align-items: center; gap: var(--uc-space-10); }
-.uich-gf-ds-help { margin: 0; font-size: var(--uc-text-xs); color: var(--uc-text-muted); }
-.uich-gf-ds-req { color: var(--uc-danger); }
-
-/* ── Pickers: post object, page link, user (searchable, in the dark DS dropdown) ── */
-
-.uich-gf-ds-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.uich-gf-ds-pop__opt {
-	all: unset;
-	box-sizing: border-box;
-	display: flex; align-items: center; justify-content: space-between; gap: var(--uc-space-8);
-	width: 100%; padding: var(--uc-space-6) var(--uc-space-8);
-	border-radius: var(--uc-radius-6); font-size: var(--uc-text-sm); cursor: pointer;
-}
-button.uich-gf-ds-pop__opt:hover,
-button.uich-gf-ds-pop__opt:focus-visible { background: rgba(255, 255, 255, 0.08); }
-button.uich-gf-ds-pop__opt[aria-selected="true"] { font-weight: var(--uc-weight-medium); }
-.uich-gf-ds-pop__opt.is-muted { color: var(--uc-text-muted); }
-.uich-gf-ds-pop__group {
-	margin: var(--uc-space-8) 0 var(--uc-space-2); padding: 0 var(--uc-space-8);
-	font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted);
-}
-.uich-gf-ds-pop__empty { display: flex; align-items: center; gap: var(--uc-space-6); }
-.uich-gf-ds-pop__more {
-	all: unset; box-sizing: border-box; display: block; width: 100%;
-	padding: var(--uc-space-8); text-align: center; border-radius: var(--uc-radius-6);
-	font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted); cursor: pointer;
-}
-.uich-gf-ds-pop__more:hover,
-.uich-gf-ds-pop__more:focus-visible { color: var(--uc-text-strong); background: rgba(255, 255, 255, 0.08); }
-
-/* A long term list scrolls instead of pushing the box down. */
-.uich-gf-ds-scrollbox { max-height: 232px; overflow-y: auto; padding: var(--uc-space-10) var(--uc-space-12); border-radius: var(--uc-radius-md); box-shadow: inset 0 0 0 1px var(--uc-border); }
-
-/* Password: the show / hide button sits in the field's trailing slot. */
-.uich-gf-ds-password[class] { padding-right: var(--uc-space-2); }
-
-/* ── Relationship ──────────────────────────────────────────────────────────── */
-
-.uich-gf-ds-rel { display: flex; flex-direction: column; gap: var(--uc-space-8); min-width: 0; }
-.uich-gf-ds-rel__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--uc-space-8); }
-.uich-gf-ds-rel__search { flex: 1 1 240px; min-width: 0; }
-.uich-gf-ds-rel__pt[class],
-.uich-gf-ds-rel__tax[class] { flex: 0 0 auto; width: 200px; }
-.uich-gf-ds-rel__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--uich-gf-gap-x, 16px); }
-@container uich-gf (max-width: 560px) {
-	.uich-gf-ds-rel__cols { grid-template-columns: minmax(0, 1fr); }
-}
-.uich-gf-ds-rel__col { display: flex; flex-direction: column; min-width: 0; border-radius: var(--uc-radius-md); background: var(--uc-surface-raised); box-shadow: inset 0 0 0 1px var(--uc-border); overflow: hidden; }
-.uich-gf-ds-rel__head {
-	display: flex; align-items: center; justify-content: space-between; gap: var(--uc-space-8);
-	height: 36px; padding: 0 var(--uc-space-12); border-bottom: 1px solid var(--uc-border-subtle);
-	font-size: var(--uc-text-xs); font-weight: var(--uc-weight-medium); color: var(--uc-text-muted);
-}
-.uich-gf-ds-rel__count { color: var(--uc-text-muted); }
-.uich-gf-ds-rel__list { height: 240px; overflow-y: auto; padding: var(--uc-space-4); }
-.uich-gf-ds-rel__list .uich-gf-ds-pop__empty { padding: var(--uc-space-10) var(--uc-space-8); }
-.uich-gf-ds-rel__list .uich-gf-ds-pop__more { color: var(--uc-text-muted); }
-.uich-gf-ds-rel__list .uich-gf-ds-pop__more:hover { color: var(--uc-text-strong); background: var(--uc-surface-sunken); }
-.uich-gf-ds-rel__item {
-	box-sizing: border-box;
-	display: flex; align-items: center; gap: var(--uc-space-8);
-	width: 100%; min-height: 32px; padding: var(--uc-space-4) var(--uc-space-8);
-	border: 0; border-radius: var(--uc-radius-6); background: none;
-	font: inherit; font-size: var(--uc-text-sm); color: var(--uc-text-strong); text-align: left;
-}
-button.uich-gf-ds-rel__item { cursor: pointer; }
-button.uich-gf-ds-rel__item > svg { flex: none; margin-left: auto; color: var(--uc-text-subtle); opacity: 0; }
-button.uich-gf-ds-rel__item:hover:not(:disabled),
-button.uich-gf-ds-rel__item:focus-visible { background: var(--uc-surface-sunken); }
-button.uich-gf-ds-rel__item:hover:not(:disabled) > svg,
-button.uich-gf-ds-rel__item:focus-visible > svg { opacity: 1; }
-button.uich-gf-ds-rel__item:focus-visible { outline: 1px solid var(--uc-brand); outline-offset: -1px; }
-button.uich-gf-ds-rel__item:disabled { cursor: default; color: var(--uc-text-subtle); }
-button.uich-gf-ds-rel__item.is-picked > svg { opacity: 1; color: var(--uc-text-muted); }
-.uich-gf-ds-rel__item.is-selected { padding-right: var(--uc-space-2); }
-.uich-gf-ds-rel__item.is-selected:hover { background: var(--uc-surface-sunken); }
-.uich-gf-ds-rel__tools { flex: none; display: inline-flex; margin-left: auto; opacity: 0; }
-.uich-gf-ds-rel__item.is-selected:hover .uich-gf-ds-rel__tools,
-.uich-gf-ds-rel__item.is-selected:focus-within .uich-gf-ds-rel__tools { opacity: 1; }
-.uich-gf-ds-rel__thumb { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--uc-radius-4); -o-object-fit: cover; object-fit: cover; background: var(--uc-surface-sunken); color: var(--uc-text-subtle); }
-
-/*
- * ── On / off fields as setting rows ───────────────────────────────────────────
- * Label and help on the left, the switch or checkbox on the right, in a bordered row; consecutive
- * full-width ones join into one list with hairlines between (the settings-list pattern). The row's
- * padding is the grid gutter, so the outline is a pseudo-element inset by that gutter.
- */
-@supports (grid-template-rows: subgrid) {
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) {
-		--_inset-x: calc(var(--uich-gf-gap-x, 16px) / 2);
-		--_inset-b: var(--uich-gf-gap-y, 24px);
-		position: relative;
-		grid-template-rows: auto auto;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-content: center;
-		-moz-column-gap: var(--uc-space-16);
-		     column-gap: var(--uc-space-16);
-		min-height: 56px;
-		padding: var(--uc-space-12) calc(var(--_inset-x) + var(--uc-space-16)) calc(var(--_inset-b) + var(--uc-space-12));
-	}
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false)::before {
-		content: "";
-		position: absolute;
-		inset: 0 var(--_inset-x) var(--_inset-b);
-		border: 1px solid var(--uc-border);
-		border-radius: var(--uc-radius-md);
-		pointer-events: none;
-	}
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) > label.uich-gf-label { grid-row: 1; grid-column: 1; align-self: end; }
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) > .uich-gf-instruction { grid-row: 2; grid-column: 1; margin: 2px 0 0; }
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) > .uich-gf-input-wrap { grid-row: 1 / span 2; grid-column: 2; align-self: center; margin: 0; }
-	/* No help text: the label alone, centred on the control. */
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false):not(:has(> .uich-gf-instruction)) > label.uich-gf-label { grid-row: 1 / span 2; align-self: center; }
-	/* The text that names the state reads first, the control sits at the row's right edge. */
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:has(> .uich-gf-wrap-true_false) .uich-gf-ds-bool { flex-direction: row-reverse; color: var(--uc-text-muted); }
-
-	/* Consecutive full-width ones: one list. */
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false):has(+ .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):not(.uich-gf-cond-hidden) > .uich-gf-wrap-true_false) {
-		--_inset-b: 0px;
-	}
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false):has(+ .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):not(.uich-gf-cond-hidden) > .uich-gf-wrap-true_false)::before {
-		border-bottom: 0;
-		border-bottom-left-radius: 0;
-		border-bottom-right-radius: 0;
-	}
-	.uich-gf-metabox > .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false) + .uich-gf-row-ds.uich-gf-labels-top:not(.uich-gf-has-width):has(> .uich-gf-wrap-true_false)::before {
-		border-top-color: var(--uc-border-subtle);
-		border-top-left-radius: 0;
-		border-top-right-radius: 0;
-	}
-}
-
-/* Repeater sub-fields: the same 8px from label to control as the box's own rows. */
-.uich-gf-ds-rep__field { gap: var(--uich-gf-label-gap, 8px); }
-
-/* Right after a reorder: the moved post stays highlighted with its buttons; other rows keep their
-   buttons off (and unclickable) until the pointer moves. */
-.uich-gf-ds-rel__item.is-selected.is-moved { background: var(--uc-surface-sunken); }
-.uich-gf-ds-rel__item.is-selected.is-moved .uich-gf-ds-rel__tools { opacity: 1; }
-.uich-gf-ds-rel__list.is-moving .uich-gf-ds-rel__item.is-selected:not(.is-moved):hover { background: none; }
-.uich-gf-ds-rel__list.is-moving .uich-gf-ds-rel__item.is-selected:not(.is-moved) .uich-gf-ds-rel__tools { opacity: 0; pointer-events: none; }
-
-/* Builder-only: focus is distinct from selection; indentation remains depth-led. */
-.uipb-layers .uipb-layer:focus-visible {
-  outline: 2px solid var(--uc-border-focus, var(--uc-brand));
-  outline-offset: -2px;
-}
-.uipb-layers .uipb-layer[aria-selected='true'] .uipb-layer__name { font-weight: 600; }
-.uipb-layers .uipb-layer { flex-shrink: 0; }
-.uipb-layers .uipb-layer__icon { pointer-events: none; }
-/* No vertical guide lines down the nesting levels: the indent and the caret
-   already show depth, and the lines made the tree busy. */
 
 .uipb-history__status,.uipb-history__restore p{font-size:12px;line-height:1.5;margin:8px 12px;overflow-wrap:anywhere}.uipb-history__exact{display:block;font-size:11px;line-height:1.5;color:inherit;opacity:.85}.uipb-history__version[data-picked]{outline:2px solid currentColor;outline-offset:-2px}.uipb-history__selection{font-size:11px;font-weight:600}.uipb-history__exact:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 
@@ -32797,6 +32797,33 @@ body.uipb-dragging-float iframe { pointer-events: none !important; }
 .uipb-studio .uipb-canvas__doc:has(.uipb-canvas__frame[data-breakpoint='mobile']) { background: var(--uc-surface-base); }
 .uipb-studio .uipb-canvas__frame[data-breakpoint='tablet'],
 .uipb-studio .uipb-canvas__frame[data-breakpoint='mobile'] { margin: 0 auto; background: #fff; }
+/* Either side of the device column: the page, blurred (canvas/CanvasAmbient.jsx
+   sets its largest picture in view and its background colour here). Bleeds past
+   the box so the blur has no hard edge, sits under the frame and the overlay,
+   and is dimmed a little so the column stays the brightest thing on screen. */
+.uipb-canvas__ambient {
+  position: absolute;
+  inset: -12%;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--uc-surface-base);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(56px) saturate(1.25);
+  transition: background-color 0.4s ease;
+}
+.uipb-canvas__ambient::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--uc-surface-base) 28%, transparent);
+}
+.uipb-studio .uipb-canvas__frame[data-breakpoint='tablet'],
+.uipb-studio .uipb-canvas__frame[data-breakpoint='mobile'] { position: relative; z-index: 1; box-shadow: 0 12px 40px rgb(0 0 0 / 28%); }
+/* The outlines, rails and insert points stay over the raised frame. */
+.uipb-studio .uipb-canvas__doc:has(> .uipb-canvas__ambient) > .uipb-overlay { z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .uipb-canvas__ambient { transition: none; } }
 
 /* The side panel: Elementor's drawer shell, placed as the second floating card.
    It keeps every class and behaviour it has in Elementor — composer-dock.css
@@ -34073,26 +34100,6 @@ body.uipb-dragging-float iframe { pointer-events: none !important; }
 }
 .uipb-studio > #uichemy-composer-floating-panel .rp-insp .rp-hide-on__row > button svg { width: 15px; height: 15px; }
 
-/* Sagar review: panel controls belong at the foot, not in the top bar.
-   One stable button works while open or closed and never covers scroll content. */
-.uipb-studio .uipb-righttoggle {
-  position: fixed;
-  right: calc(var(--uipb-gutter) + 10px);
-  bottom: calc(var(--uipb-gutter) + 10px + var(--uich-mtl-h, 0px));
-  z-index: 31;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-}
-/* With the right panel open the toggle sits on the panel's foot, beside the
-   canvas card, and the motion timeline spans the card only: it stays at the
-   bottom (Jay 2026-10-27). Only on the bare canvas corner, panel hidden, does
-   it rise over the dock. */
-.uich-cb-body:not(.uipb-right-hidden) .uipb-studio .uipb-righttoggle { bottom: calc(var(--uipb-gutter) + 10px); }
-/* The CMS and the Theme Builder cover the page and the right panel with it, so
-   the toggle has nothing to open there; it also sat on a CMS item's Publish
-   button in the same corner. It comes back with the page. */
-.uipb-studio[data-cms='open'] .uipb-righttoggle { display: none; }
 /* Keep the inspector viewport full-height. The floating panel toggle needs
    clearance at the END of the scroll content, not an opaque 54px strip that
    cuts through every field while the user is scrolling. Both themes share it. */
@@ -34592,6 +34599,55 @@ html.uipb-theme-light .uich-cb-body .uc-pro-modal__overlay.uc-pro-modal__overlay
    between the groups (QA: uneven spacing in the logo menu). One step stronger
    in both themes. */
 .uich-cb-body :is(.uc-portal, .uc-pop-dark) [role='separator'] { background: var(--uc-border); }
+
+/* ==========================================================================
+   Design panel in the left sidebar (rail › Design; Studio.jsx `sideDesign`)
+   The Design / Developer panel fills the sidebar card, the way Add, Layers and
+   Settings do: the card keeps its own width (its resize handle, the rail) and
+   the panel takes exactly the card's box, measured by Sidebar.jsx
+   (useDesignSlot → --uipb-slot-*). It is the Composer's drawer, laid over the
+   card rather than moved into it: moving it would remount the panel and the
+   AI chat inside it. So it drops everything that made it a card of its own —
+   its frame, its corners on the rail side, its width, its resize grip — and
+   takes the card's surface.
+   ========================================================================== */
+.uich-cb-body.uipb-side-design .uipb-studio > #uichemy-composer-floating-panel.uich-dock-right {
+  left: var(--uipb-slot-x, calc(var(--uipb-gutter) + var(--uipb-rail-w)));
+  top: var(--uipb-slot-y, var(--uipb-topbar-h));
+  width: var(--uipb-slot-w, var(--uipb-chat-w)) !important;
+  bottom: var(--uipb-slot-b, var(--uipb-gutter));
+  right: auto;
+  border-radius: 0 var(--uipb-card-r) var(--uipb-card-r) 0;
+  box-shadow: none;
+  background: transparent;
+}
+.uich-cb-body.uipb-side-design .uipb-studio > #uichemy-composer-floating-panel.uich-dock-right .panel.dock-right { width: 100% !important; max-width: none; }
+/* Square on the rail's side, all the way down: the top strip and the body. */
+.uich-cb-body.uipb-side-design .uipb-studio > #uichemy-composer-floating-panel.uich-dock-right .panel.dock-right > .rp-panel-tabsrow { border-radius: 0 var(--uipb-card-r) 0 0; }
+.uich-cb-body.uipb-side-design .uipb-studio > #uichemy-composer-floating-panel.uich-dock-right .panel.dock-right > .panel-body { border-radius: 0 0 var(--uipb-card-r) 0; }
+.uich-cb-body.uipb-side-design .uipb-studio > #uichemy-composer-floating-panel.uich-dock-right .panel.dock-right:not(:has(> .rp-panel-tabsrow)) > .panel-body { border-radius: 0 var(--uipb-card-r) var(--uipb-card-r) 0; }
+
+/* There is no right column any more: the Design / Developer panel shows only
+   in the left sidebar (above). With another rail item open the drawer is
+   hidden, not unmounted, so its state is kept; the chat column inside it is
+   fixed to the window with its own visibility and stays where it is. */
+.uich-cb-body { --uipb-dock-col: 0px !important; }
+.uich-cb-body:not(.uipb-side-design) .uipb-studio > #uichemy-composer-floating-panel.uich-dock-right { visibility: hidden !important; }
+.uich-cb-body #uichemy-composer-floating-panel .dock-edge-toggle { display: none !important; }
+/* The page panel (inspector/PagePanel.jsx) fills the Design card while nothing
+   is selected: in the card, not a card of its own in a grid column. */
+.uipb-side__panel > .uipb-pagepanel {
+  grid-area: auto;
+  flex: 1;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* Its resize grip and "hide panel" tab belong to the right edge. */
+.uich-cb-body.uipb-side-design #uichemy-composer-floating-panel .panel-resize,
+.uich-cb-body.uipb-side-design #uichemy-composer-floating-panel .dock-edge-toggle,
+.uich-cb-body.uipb-side-design .uipb-edgetab { display: none !important; }
 
 /** Compact interaction states for standalone builder chrome only.
  * No canvas/page styles, hit target reduction or blanket focus suppression.

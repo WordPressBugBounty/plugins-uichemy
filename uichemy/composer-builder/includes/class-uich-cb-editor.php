@@ -213,7 +213,7 @@ if ( ! class_exists( 'Uich_CB_Editor' ) ) {
 			if ( $elementor ) {
 				$message .= '<p><strong>' . esc_html__( 'This page is built with Elementor. After the import, UiChemy shows it instead of the Elementor layout.', 'uichemy' ) . '</strong></p>';
 			}
-			$message .= '<p>' . esc_html__( 'The page as it is now is saved as a revision first, so you can restore it from its history.', 'uichemy' ) . '</p>';
+			$message .= '<p>' . esc_html__( 'The import changes the live page straight away, before you press Update. The page as it is now is saved as a revision first, so you can restore it from its history.', 'uichemy' ) . '</p>';
 			$message .= '<p><a class="button button-primary" href="' . esc_url( $import ) . '">' . esc_html__( 'Import and open in UiChemy', 'uichemy' ) . '</a> ';
 			$message .= '<a class="button" href="' . esc_url( $cancel ) . '">' . esc_html__( 'Cancel', 'uichemy' ) . '</a></p>';
 

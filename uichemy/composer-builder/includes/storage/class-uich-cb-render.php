@@ -53,6 +53,16 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 		private static $caller_supplied = false;
 
 		/**
+		 * Posts this request shows from the current user's own autosave (a
+		 * preview). That markup was written by the current user, not by the
+		 * post's author, so the current user's right to author code bounds its
+		 * trust, as for caller-supplied markup.
+		 *
+		 * @var array<int,bool>
+		 */
+		private static $autosave_shown = array();
+
+		/**
 		 * Page scripts deferred to the footer, after the libraries they use.
 		 *
 		 * Keyed by a hash of the code rather than the section id: every document
@@ -399,6 +409,7 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 				$preview = Uich_CB_Revisions::get_preview_cb_content( $post_id );
 
 				if ( null !== $preview ) {
+					self::$autosave_shown[ $post_id ] = true;
 					return Uich_CB_Content::normalize( $preview );
 				}
 			}
@@ -639,7 +650,15 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 				// rendered for the page being viewed, with the trust of the
 				// document they belong to (F-02).
 				if ( class_exists( 'Uich_Dynamic' ) && Uich_Dynamic::has_dynamic( $code ) ) {
-					$code = (string) Uich_Dynamic::render_authored( $code, array(), (int) $post_id );
+					if ( self::caller_bounds_trust( (int) $post_id ) ) {
+						$code = (string) Uich_Dynamic::untrusted(
+							function () use ( $code ) {
+								return Uich_Dynamic::render_html( $code, array() );
+							}
+						);
+					} else {
+						$code = (string) Uich_Dynamic::render_authored( $code, array(), (int) $post_id );
+					}
 				}
 
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Policy-checked at storage; see the docblock.
@@ -798,7 +817,7 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 					// on a trusted document, a user without unfiltered_html gets the
 					// restricted engine for the dynamic values, while the section's
 					// own markup prints as the canvas and front end print it.
-					if ( self::$caller_supplied && ! current_user_can( 'unfiltered_html' ) && Uich_Dynamic::author_trusted( (int) $post_id ) ) {
+					if ( self::caller_bounds_trust( (int) $post_id ) ) {
 						$raw                  = (string) $settings['raw_html'];
 						$settings['raw_html'] = (string) Uich_Dynamic::untrusted(
 							function () use ( $raw, $uid ) {
@@ -1089,6 +1108,22 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 					setup_postdata( $previous_post );
 				}
 			}
+		}
+
+		/**
+		 * Must this document's dynamic values use the restricted engine because the
+		 * markup came from the current user (sent for a live preview, or their own
+		 * autosave on a preview) and that user may not author code, while the
+		 * document itself would be trusted?
+		 *
+		 * @param int $post_id Document id.
+		 * @return bool
+		 */
+		private static function caller_bounds_trust( $post_id ) {
+			if ( ! self::$caller_supplied && ! isset( self::$autosave_shown[ (int) $post_id ] ) ) {
+				return false;
+			}
+			return ! current_user_can( 'unfiltered_html' ) && Uich_Dynamic::author_trusted( (int) $post_id );
 		}
 
 		/**

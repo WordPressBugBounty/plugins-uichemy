@@ -2030,7 +2030,7 @@ if ( ! class_exists( 'UiChemy_Code_Mode' ) ) {
 					$writes,
 					'- Memory::deleteMemory() is a DELETE too: tidying memory (merging, removing stale ones) needs allow_delete and the user\'s OK, at most 5 per run.',
 					'- Never deactivate or update the UiChemy plugin, or revoke the Application Password you are connected with: that cuts this connection. Tell the user instead.',
-					'- UiChemy is in beta. When a UiChemy method is wrong, fails unclearly or is missing something the user needs, draft a report: UiChemyTeam::reportBug(...) or UiChemyTeam::requestFeature(...). It sends nothing. Show the user the report and what it adds, ask, and only on their yes call UiChemyTeam::send(confirm_token: ...) in a new execute call.',
+					'- When a UiChemy method is wrong, fails unclearly or is missing something the user needs, draft a report: UiChemyTeam::reportBug(...) or UiChemyTeam::requestFeature(...). It sends nothing. Show the user the report and what it adds, ask, and only on their yes call UiChemyTeam::send(confirm_token: ...) in a new execute call.',
 					sprintf( '- Limits: %d calls, %d s in total, %d s of script time, %d MB. The answer may be at most %d KB, so filter, count or slice inside the script.', self::MAX_CALLS, (int) round( self::wall_ms( false ) / 1000 ), (int) round( min( self::SCRIPT_MS, self::wall_ms( false ) ) / 1000 ), self::MEMORY_MB, self::MAX_RESULT / 1024 ),
 				)
 			);

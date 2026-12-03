@@ -291,8 +291,13 @@ if ( ! class_exists( 'Uich_Enqueue' ) ) {
 		 *
 		 * @since 4.1.3
 		 */
-		public function uich_inner_blocks_css( $inner_blocks, $id ) {
+		public function uich_inner_blocks_css( $inner_blocks, $id, &$seen_refs = array(), $depth = 0 ) {
 			$style = '';
+
+			// Stored content can nest deeply or a pattern can include itself, so stop at a sane depth.
+			if ( $depth > 50 ) {
+				return $style;
+			}
 
 			foreach ( $inner_blocks as $block ) {
 
@@ -303,7 +308,16 @@ if ( ! class_exists( 'Uich_Enqueue' ) ) {
 				}
 
 				if ( 'core/block' === $block['blockName'] && ! empty( $block['attrs']['ref'] ) ) {
-					$reusable_block = get_post( $block['attrs']['ref'] );
+					$ref = (int) $block['attrs']['ref'];
+
+					// Print each pattern once: a pattern that refers to itself, directly or
+					// through another pattern, must not be followed again.
+					if ( isset( $seen_refs[ $ref ] ) ) {
+						continue;
+					}
+					$seen_refs[ $ref ] = true;
+
+					$reusable_block = get_post( $ref );
 
 					if ( ! $reusable_block || 'wp_block' !== $reusable_block->post_type ) {
 						return '';
@@ -315,11 +329,11 @@ if ( ! class_exists( 'Uich_Enqueue' ) ) {
 
 					$blocks = parse_blocks( $reusable_block->post_content );
 
-					$style .= $this->uich_inner_blocks_css( $blocks, $reusable_block->ID );
+					$style .= $this->uich_inner_blocks_css( $blocks, $reusable_block->ID, $seen_refs, $depth + 1 );
 				}
 
 				if ( ! empty( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) {
-					$style .= $this->uich_inner_blocks_css( $block['innerBlocks'], $id );
+					$style .= $this->uich_inner_blocks_css( $block['innerBlocks'], $id, $seen_refs, $depth + 1 );
 				}
 			}
 

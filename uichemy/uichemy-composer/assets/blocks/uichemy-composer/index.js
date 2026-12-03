@@ -118,6 +118,42 @@
 	}
 
 	/** Generate a stable 7-char id for CSS scoping. */
+	/**
+	 * Whether an earlier UiChemy block in this editor already uses `uid`. A block
+	 * duplicated (or copied and pasted) arrives with the original's uid: both then
+	 * share one CSS scope and one footer script, so styling the copy restyled the
+	 * original. The later block takes a new uid; the first keeps its own.
+	 * Blocks inside a synced pattern are left alone: every placement of a
+	 * pattern is the same block and shares its uid by design.
+	 */
+	function uidTakenEarlier( clientId, uid ) {
+		var data = window.wp && window.wp.data;
+		if ( ! uid || ! data ) {
+			return false;
+		}
+		try {
+			var be = data.select( 'core/block-editor' );
+			if ( be.getBlockParentsByBlockName && be.getBlockParentsByBlockName( clientId, 'core/block' ).length ) {
+				return false;
+			}
+			// Only UiChemy blocks, in page order (getBlocksByName keeps it), so
+			// a long page with many blocks does not slow every keystroke.
+			var ids = be.getBlocksByName ? be.getBlocksByName( 'uichemy/composer' ) : be.getClientIdsWithDescendants();
+			for ( var i = 0; i < ids.length; i++ ) {
+				if ( ids[ i ] === clientId ) {
+					return false; // Reached this block: nothing before it uses the uid.
+				}
+				var attrs = be.getBlockAttributes( ids[ i ] );
+				if ( attrs && attrs.uid === uid && be.getBlockName( ids[ i ] ) === 'uichemy/composer' ) {
+					return true;
+				}
+			}
+		} catch ( e ) {
+			return false;
+		}
+		return false;
+	}
+
 	function makeUid() {
 		var s = '';
 		var chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -801,11 +837,17 @@
 		var isSelected = props.isSelected;
 
 		// Ensure a uid exists (used for CSS scoping on the front end).
+		// Re-checked whenever the block list changes, so a copy pasted above the
+		// original is caught too (then the later one, the original, moves on).
+		var useSelect = window.wp && window.wp.data && window.wp.data.useSelect;
+		var uidClash = useSelect ? useSelect( function () {
+			return uidTakenEarlier( clientId, attributes.uid );
+		}, [ clientId, attributes.uid ] ) : false;
 		useEffect( function () {
-			if ( ! attributes.uid ) {
+			if ( ! attributes.uid || uidClash ) {
 				setAttributes( { uid: makeUid() } );
 			}
-		}, [] );
+		}, [ attributes.uid, uidClash ] );
 
 		// Bind the floating panel to this block when it becomes selected.
 		//

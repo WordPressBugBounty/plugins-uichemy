@@ -1355,8 +1355,46 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 				wp_save_post_revision( $post_id );
 			}
 
-			$raw  = (string) get_post_field( 'post_content', $post_id );
-			$html = has_blocks( $raw ) ? do_blocks( $raw ) : wpautop( $raw );
+			$raw = (string) get_post_field( 'post_content', $post_id );
+
+			// Render the content as this post's own: blocks judge what may run by
+			// the post's author, not by whoever is converting the page.
+			global $post;
+			$previous_post = $post;
+			$post          = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored below.
+			if ( $post instanceof WP_Post ) {
+				setup_postdata( $post );
+			}
+			$has_dynamic = class_exists( 'Uich_Dynamic' );
+			if ( $has_dynamic ) {
+				Uich_Dynamic::push_document( $post_id );
+			}
+			try {
+				$html = has_blocks( $raw ) ? do_blocks( $raw ) : wpautop( $raw );
+				// UiChemy blocks queue their JavaScript for the footer, so it is not in
+				// the rendered blocks: take it along, or the imported page's scripts
+				// stop running.
+				if ( has_blocks( $raw ) && class_exists( 'UiChemy_Gutenberg_Composer' ) && method_exists( 'UiChemy_Gutenberg_Composer', 'take_footer_output' ) ) {
+					$html .= UiChemy_Gutenberg_Composer::take_footer_output();
+				}
+			} finally {
+				if ( $has_dynamic ) {
+					Uich_Dynamic::pop_document();
+				}
+				$post = $previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the previous value.
+				if ( $post instanceof WP_Post ) {
+					setup_postdata( $post );
+				}
+			}
+
+			// The stored section keeps no more code than the post's author could
+			// have saved, even when someone allowed to write code converts it.
+			$author_trusted = $has_dynamic
+				? Uich_Dynamic::author_trusted( $post_id )
+				: user_can( (int) get_post_field( 'post_author', $post_id ), 'unfiltered_html' );
+			if ( ! $author_trusted ) {
+				$html = wp_kses_post( $html );
+			}
 
 			$document                    = self::empty_cb_content();
 			$document['content']['html'] = '<section class="uich-cb-imported">' . "\n" . trim( $html ) . "\n" . '</section>';

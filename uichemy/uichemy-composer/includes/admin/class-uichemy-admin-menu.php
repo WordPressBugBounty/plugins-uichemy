@@ -490,6 +490,8 @@ if ( ! class_exists( 'UiChemy_Admin_Menu' ) ) {
 				// name (always set) so the dashboard can say "Welcome back, …".
 				'userName'    => wp_get_current_user()->first_name ? wp_get_current_user()->first_name : wp_get_current_user()->display_name,
 				'formsCount'  => self::forms_count(),
+				// Unopened submissions, for the count next to Form Submissions in the sidebar.
+				'formsUnread' => class_exists( 'Uich_Forms_DB' ) && current_user_can( 'manage_options' ) ? Uich_Forms_DB::count_unread() : 0,
 				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
 				'nonce'       => wp_create_nonce( 'uichemy_dashboard' ),
 				'urls'        => array(

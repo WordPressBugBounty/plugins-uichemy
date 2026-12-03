@@ -1004,7 +1004,9 @@ if ( ! class_exists( 'UiChemy_Locations' ) ) {
 				// which lists the header / footer this page actually rendered.
 				. ' data-uipb-title="' . esc_attr( get_the_title( $id ) ) . '"'
 				. ' data-uipb-editor="' . esc_attr( UiChemy_Template_CPT::editor_for( $id ) ) . '"'
-				. ' data-uipb-label="' . esc_attr( $label ) . '">'
+				. ' data-uipb-label="' . esc_attr( $label ) . '"'
+				// Proves to the canvas script that the server printed this marker.
+				. ' data-uipb-token="' . esc_attr( Uich_CB_Canvas::marker_token() ) . '">'
 				. $html
 				. '</div>';
 		}

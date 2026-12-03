@@ -5973,6 +5973,9 @@ JS
 			return is_string( $raw ) ? $this->sanitize_link_field_array( array( 'url' => $raw ) ) : '';
 		}
 		if ( 'wysiwyg' === $type ) {
+			if ( function_exists( 'uich_sanitize_wysiwyg_value' ) ) {
+				return uich_sanitize_wysiwyg_value( $raw );
+			}
 			return is_string( $raw ) ? wp_kses_post( $raw ) : '';
 		}
 		if ( 'true_false' === $type ) {
@@ -6077,16 +6080,38 @@ JS
 				$ids = array();
 				foreach ( $raw as $one ) {
 					$id = absint( $one );
-					if ( $id > 0 && 'attachment' === get_post_type( $id ) ) {
+					if ( $this->is_usable_attachment_ref( $id ) ) {
 						$ids[] = $id;
 					}
 				}
 				return $ids;
 			}
 			$id = absint( $raw );
-			return ( $id > 0 && 'attachment' === get_post_type( $id ) ) ? $id : '';
+			return $this->is_usable_attachment_ref( $id ) ? $id : '';
 		}
 		return $this->sanitize_deep( $raw );
+	}
+
+	/**
+	 * Whether an Image / File field may store this attachment ID for the current writer.
+	 *
+	 * The ID must be a real attachment the writer can see: one in the public media library (or
+	 * attached to a published post), or one WordPress lets this user read. Otherwise a low role could
+	 * point their own field at a file from a private or draft post and read its URL and name wherever
+	 * the field is displayed.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return bool
+	 */
+	private function is_usable_attachment_ref( $id ) {
+		$id = (int) $id;
+		if ( $id <= 0 || 'attachment' !== get_post_type( $id ) ) {
+			return false;
+		}
+		if ( function_exists( 'uich_fields_can_view_referenced_post' ) ) {
+			return uich_fields_can_view_referenced_post( get_post( $id ) );
+		}
+		return current_user_can( 'read_post', $id );
 	}
 
 	/**

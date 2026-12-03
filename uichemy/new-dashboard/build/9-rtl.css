@@ -859,3 +859,9 @@
 .gw-sync { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--uc-space-12, 12px); padding: var(--uc-space-16, 16px); overflow: auto; }
 .gw-sync h3 { margin: 0; font-size: inherit; font-weight: 600; }
 
+/* The colour field wrapper in VarFields: only there to hear the field lose focus. */
+.uich-gw-color-field { display: contents; }
+
+/* The window root takes the focus back after a delete (keepFocusHere): no ring for that. */
+.gw:focus { outline: none; }
+

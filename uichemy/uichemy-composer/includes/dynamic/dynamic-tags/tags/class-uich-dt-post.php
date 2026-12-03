@@ -74,6 +74,12 @@ if ( ! class_exists( 'Uich_DT_Post_Content' ) ) {
 				return '';
 			}
 
+			// A password-protected post shows the password form, as core does, until
+			// the visitor has entered the password.
+			if ( post_password_required( $id ) ) {
+				return get_the_password_form( $id );
+			}
+
 			$content = get_post_field( 'post_content', $id );
 			return (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional WordPress core integration hook (the_content) so post content renders identically to the theme.
 		}

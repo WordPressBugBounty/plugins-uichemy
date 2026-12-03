@@ -35,6 +35,9 @@ if ( ! class_exists( 'UiChemy_Cache_Clear' ) ) {
 		/** @var array<int,string> Permalinks before an update, for slug changes. */
 		private static $old_links = array();
 
+		/** @var array<int,int> Page-break count of a post before it was saved, by ID. */
+		private static $old_pages = array();
+
 		/** @var bool */
 		private static $hooked = false;
 
@@ -387,9 +390,11 @@ if ( ! class_exists( 'UiChemy_Cache_Clear' ) ) {
 			$link = get_permalink( $post );
 			if ( $link ) {
 				$urls[] = $link;
+				$urls   = array_merge( $urls, self::subpage_urls( $post, $link ) );
 			}
 			if ( isset( self::$old_links[ $post->ID ] ) ) {
 				$urls[] = self::$old_links[ $post->ID ];
+				$urls   = array_merge( $urls, self::subpage_urls( $post, self::$old_links[ $post->ID ] ) );
 			}
 
 			$archives = array();
@@ -427,6 +432,42 @@ if ( ! class_exists( 'UiChemy_Cache_Clear' ) ) {
 			return array_values( array_unique( $urls ) );
 		}
 
+		/**
+		 * The numbered addresses of one post the cache may hold: its page-break
+		 * pages (/2/, /page/2/) and its comment pages (/comment-page-2/). A
+		 * protected or edited post must not leave an old copy of any of them.
+		 *
+		 * @param WP_Post $post Post.
+		 * @param string  $link The post's address.
+		 * @return string[]
+		 */
+		private static function subpage_urls( WP_Post $post, $link ) {
+			$urls = array();
+			if ( false !== strpos( (string) $link, '?' ) ) {
+				return $urls; // Plain permalinks: numbered pages are query arguments, never stored.
+			}
+			$base  = trailingslashit( $link );
+			$pages = substr_count( (string) $post->post_content, '<!--nextpage-->' ) + 1;
+			if ( isset( self::$old_pages[ $post->ID ] ) ) {
+				$pages = max( $pages, self::$old_pages[ $post->ID ] );
+			}
+			$pages = min( max( $pages, 5 ), 50 );
+			for ( $n = 2; $n <= $pages; $n++ ) {
+				$urls[] = $base . $n . '/';
+				$urls[] = $base . 'page/' . $n . '/';
+			}
+
+			if ( get_option( 'page_comments' ) ) {
+				$per      = max( 1, (int) get_option( 'comments_per_page' ) );
+				$count    = (int) get_comments_number( $post );
+				$comments = min( max( (int) ceil( $count / $per ) + 1, 5 ), 50 );
+				for ( $n = 1; $n <= $comments; $n++ ) {
+					$urls[] = $base . 'comment-page-' . $n . '/';
+				}
+			}
+			return $urls;
+		}
+
 		// ------------------------------------------------------------------
 		// Event handlers.
 		// ------------------------------------------------------------------
@@ -443,6 +484,7 @@ if ( ! class_exists( 'UiChemy_Cache_Clear' ) ) {
 				if ( $link ) {
 					self::$old_links[ (int) $post_id ] = $link;
 				}
+				self::$old_pages[ (int) $post_id ] = substr_count( (string) get_post_field( 'post_content', $post_id, 'raw' ), '<!--nextpage-->' ) + 1;
 			}
 		}
 
@@ -529,8 +571,9 @@ if ( ! class_exists( 'UiChemy_Cache_Clear' ) ) {
 		 */
 		private static function queue_comment_post( $post_id ) {
 			$link = get_permalink( $post_id );
-			if ( $link && 'publish' === get_post_status( $post_id ) ) {
-				self::queue_urls( array( $link ) );
+			$post = get_post( $post_id );
+			if ( $link && $post && 'publish' === $post->post_status ) {
+				self::queue_urls( array_merge( array( $link ), self::subpage_urls( $post, $link ) ) );
 			}
 		}
 

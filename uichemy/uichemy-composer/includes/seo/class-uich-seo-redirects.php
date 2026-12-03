@@ -562,6 +562,13 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 			if ( '' === $to || self::loops( $to, $full ) ) {
 				return;
 			}
+			// A page's own "send it elsewhere" setting saved by someone who is not an
+			// administrator may only lead to this site (no user means a system context).
+			if ( isset( $row->origin ) && 'page' === (string) $row->origin
+				&& ! empty( $row->created_by ) && ! user_can( (int) $row->created_by, 'manage_options' )
+				&& '' === wp_validate_redirect( $to, '' ) ) {
+				return;
+			}
 			// wp_redirect, not wp_safe_redirect: a redirect to another domain is a deliberate admin choice.
 			wp_redirect( $to, $type, 'UiChemy SEO' ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
 			exit;
@@ -1079,6 +1086,10 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 				'status'   => 1,
 			);
 			if ( $own ) {
+				// The person who last changed the target owns it (serve() checks who that was).
+				if ( (string) $own->target !== (string) $data['target'] ) {
+					$data['created_by'] = get_current_user_id();
+				}
 				$wpdb->update( $t['redirects'], $data, array( 'id' => (int) $own->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			} else {
 				$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -1518,13 +1529,13 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 			$t    = self::tables();
 			$rows = $wpdb->get_results( "SELECT source, target, type, is_regex FROM {$t['redirects']} ORDER BY id ASC", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$fh   = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-			fputcsv( $fh, array( 'source', 'target', 'type', 'regex' ) );
+			fputcsv( $fh, array( 'source', 'target', 'type', 'regex' ), ',', '"', '' );
 			foreach ( (array) $rows as $r ) {
 				// A cell starting = + - @ tab or CR runs as a formula in a spreadsheet: prefix an apostrophe.
 				$guard = function ( $cell ) {
 					return preg_match( '/^[=+\-@\t\r]/', (string) $cell ) ? "'" . $cell : $cell;
 				};
-				fputcsv( $fh, array( $guard( $r['source'] ), $guard( $r['target'] ), $r['type'], $r['is_regex'] ) );
+				fputcsv( $fh, array( $guard( $r['source'] ), $guard( $r['target'] ), $r['type'], $r['is_regex'] ), ',', '"', '' );
 			}
 			rewind( $fh );
 			$csv = stream_get_contents( $fh );
@@ -1550,7 +1561,7 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 				/* translators: %d: max rows. */
 				return new WP_Error( 'uich_seo_import_too_big', sprintf( __( 'A file can have at most %d rows. Split it into smaller files.', 'uichemy' ), self::IMPORT_MAX_ROWS ), array( 'status' => 413 ) );
 			}
-			$header  = array_map( 'strtolower', array_map( 'trim', str_getcsv( (string) array_shift( $lines ) ) ) );
+			$header  = array_map( 'strtolower', array_map( 'trim', str_getcsv( (string) array_shift( $lines ), ',', '"', '' ) ) );
 			$col     = function ( array $names ) use ( $header ) {
 				foreach ( $names as $n ) {
 					$i = array_search( $n, $header, true );
@@ -1585,7 +1596,7 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 						// Undo the export's formula guard so a re-import round-trips.
 						return preg_match( "/^'[=+\-@\t\r]/", (string) $c ) ? substr( $c, 1 ) : $c;
 					},
-					str_getcsv( $line )
+					str_getcsv( $line, ',', '"', '' )
 				);
 				$in    = array(
 					'source'   => isset( $cells[ $c_src ] ) ? $cells[ $c_src ] : '',

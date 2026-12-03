@@ -407,9 +407,11 @@ if ( ! class_exists( 'Uich_SEO_Record' ) ) {
 		 * @return bool
 		 */
 		private static function is_other_site( $url ) {
+			// A link whose host cannot be read counts as another website: browsers may
+			// still read a host from it, so it must not pass as this site.
 			$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
 			$home = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-			return '' !== $host && preg_replace( '/^www\./', '', $host ) !== preg_replace( '/^www\./', '', $home );
+			return '' === $host || preg_replace( '/^www\./', '', $host ) !== preg_replace( '/^www\./', '', $home );
 		}
 
 		/**
@@ -504,7 +506,8 @@ if ( ! class_exists( 'Uich_SEO_Record' ) ) {
 						return '' === $abs ? '/' : wp_make_link_relative( $abs );
 					}
 					$url = esc_url_raw( $v, array( 'http', 'https' ) );
-					if ( '' === $url ) {
+					// Only the plain scheme://host form with a readable host is accepted.
+					if ( '' === $url || ! preg_match( '#^https?://[a-z0-9\[][^\s/?\#]*(?:[/?\#]\S*)?$#i', $url ) || '' === (string) wp_parse_url( $url, PHP_URL_HOST ) ) {
 						return new WP_Error( 'invalid', __( 'Enter a full link, starting with https://', 'uichemy' ) );
 					}
 					// Sending visitors to ANOTHER website is an administrator decision

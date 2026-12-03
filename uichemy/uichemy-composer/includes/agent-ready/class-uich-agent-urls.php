@@ -40,7 +40,10 @@ if ( ! class_exists( 'Uich_Agent_Urls' ) ) {
 		 */
 		public static function request_path() {
 			$uri  = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- parsed below, never output raw.
-			$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+			// Cut at the query and fragment only, the way WordPress reads the path for
+			// routing. A URL parser would read "//a/b" as host "a" and path "/b", which
+			// is not the page WordPress renders.
+			$path = preg_match( '#^https?://#i', (string) $uri ) ? (string) wp_parse_url( $uri, PHP_URL_PATH ) : (string) preg_replace( '/[?#].*$/s', '', (string) $uri );
 			$path = '/' . ltrim( rawurldecode( $path ), '/' );
 			return preg_replace( '#/+#', '/', $path );
 		}
@@ -79,7 +82,9 @@ if ( ! class_exists( 'Uich_Agent_Urls' ) ) {
 			if ( 'index' === $rel ) {
 				return $home;
 			}
-			if ( '/index' === substr( $rel, -6 ) ) {
+			// /parent/index.md is the parent's file, unless a page really has that
+			// path (a child page with the slug "index"): then it is that page's.
+			if ( '/index' === substr( $rel, -6 ) && ! self::page_exists( $rel ) ) {
 				$rel = substr( $rel, 0, -6 );
 			}
 			$slash = '/' === substr( (string) get_option( 'permalink_structure' ), -1 ) ? '/' : '';
@@ -93,8 +98,99 @@ if ( ! class_exists( 'Uich_Agent_Urls' ) ) {
 		 * @return string
 		 */
 		public static function md_url( $url ) {
+			// Plain permalinks: every page is "/" plus a query (?page_id=5), so a
+			// path-based .md address would be the same for all of them. The view
+			// parameter keeps each page's own address.
+			if ( self::plain_permalinks() ) {
+				$name  = (string) Uich_Agent_Settings::value( 'agent_pages.param_name', 'view' );
+				$value = (string) Uich_Agent_Settings::value( 'agent_pages.param_value', 'agent' );
+				return add_query_arg( $name, $value, (string) $url );
+			}
 			$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 			return home_url( ltrim( substr( self::md_path( '' === $path ? '/' : $path ), strlen( self::home_path() ) ), '/' ) );
+		}
+
+		/**
+		 * Whether the site uses plain permalinks (?p=123).
+		 *
+		 * @return bool
+		 */
+		public static function plain_permalinks() {
+			return '' === (string) get_option( 'permalink_structure' );
+		}
+
+		/**
+		 * The current page's address: the request path, plus its query on plain
+		 * permalinks, where the query is what names the page.
+		 *
+		 * @return string
+		 */
+		public static function request_url() {
+			$path = self::request_path();
+			$home = self::home_path();
+			$rel  = substr( $path, 0, strlen( $home ) ) === $home ? substr( $path, strlen( $home ) ) : ltrim( $path, '/' );
+			$url  = home_url( '/' . $rel );
+			if ( ! self::plain_permalinks() ) {
+				return $url;
+			}
+			$uri   = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- query parsed below, escaped where printed.
+			$query = (string) wp_parse_url( $uri, PHP_URL_QUERY );
+			return '' === $query ? $url : $url . '?' . $query;
+		}
+
+		/**
+		 * How to reach a page's agent file, for the guides: "add .md to its
+		 * address", or the view parameter on plain permalinks.
+		 *
+		 * @return string
+		 */
+		public static function md_how() {
+			if ( self::plain_permalinks() ) {
+				return 'add ?' . Uich_Agent_Settings::value( 'agent_pages.param_name', 'view' ) . '=' . Uich_Agent_Settings::value( 'agent_pages.param_value', 'agent' ) . ' to its address';
+			}
+			return 'add .md to its address';
+		}
+
+		/**
+		 * Whether pages have agent-file links to point to: agent pages on and
+		 * their own addresses on.
+		 *
+		 * @return bool
+		 */
+		public static function md_links_on() {
+			return false !== Uich_Agent_Settings::value( 'agent_pages.enabled', true ) && (bool) Uich_Agent_Settings::value( 'agent_pages.md_urls', true );
+		}
+
+		/**
+		 * Whether llms.txt is served: switched on, and the site lets search
+		 * engines in (the same rule the agent pages follow: a site that asks not to
+		 * be indexed has no agent files, unless noindex pages are included).
+		 *
+		 * @return bool
+		 */
+		public static function llms_on() {
+			if ( ! Uich_Agent_Settings::value( 'llms.enabled', true ) ) {
+				return false;
+			}
+			return '0' !== (string) get_option( 'blog_public', '1' ) || (bool) Uich_Agent_Settings::value( 'agent_pages.include_noindex', false );
+		}
+
+		/**
+		 * Whether a page exists at a path below the home path (hierarchical pages).
+		 *
+		 * @param string $rel Path without the home path, e.g. "parent/index".
+		 * @return bool
+		 */
+		private static function page_exists( $rel ) {
+			if ( ! function_exists( 'get_page_by_path' ) ) {
+				return false;
+			}
+			// "/index.php/%postname%/" permalinks: the page path starts after "index.php/".
+			if ( 0 === strpos( $rel, 'index.php/' ) ) {
+				$rel = substr( $rel, strlen( 'index.php/' ) );
+			}
+			$page = get_page_by_path( $rel, OBJECT, 'page' );
+			return $page instanceof WP_Post && 'publish' === $page->post_status;
 		}
 
 		/**

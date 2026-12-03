@@ -35,98 +35,23 @@ if ( ! class_exists( 'Uich_UserManager' ) ) {
 		}
 
 		/**
-		 * Create Default setting data in db
+		 * Handle the user manager filter.
+		 *
+		 * Imports always run as the authenticated caller, so there is no
+		 * stored import user to read or set any more. Only clean-up of the
+		 * option left by older versions remains.
 		 *
 		 * @since 1.0.0
 		 *
 		 * @param string $type use for check page type.
-		 * @param string $data use for check page data.
+		 * @param string $data unused.
 		 */
 		public function uich_usermanage( $type, $data = '' ) {
-
-			if ( 'get_userlist' === $type ) {
-				$capable_users = self::get_all_capable_users();
-
-				return $capable_users;
-			} elseif ( 'get_user' === $type ) {
-				return self::get_selected_user();
-			} elseif ( 'set_user' === $type ) {
-				return self::set_user( $data );
-			} elseif ( 'delete_user' === $type ) {
+			if ( 'delete_user' === $type ) {
 				return self::delete_user_option();
 			}
-		}
 
-		/**
-		 * Get_all_capable_users
-		 *
-		 * @since 1.0.0
-		 */
-		public static function get_all_capable_users() {
-			$all_users     = get_users();
-			$capable_users = array();
-
-			foreach ( $all_users as $user ) {
-				if ( $user->has_cap( 'import' ) ) {
-					$capable_users[] = $user->user_login;
-				}
-			}
-
-			return $capable_users;
-		}
-
-		/**
-		 * Init_selected_user
-		 *
-		 * @since 1.0.0
-		 */
-		public static function init_selected_user() {
-
-			$capable_users = self::get_all_capable_users();
-
-			if ( empty( $capable_users ) ) {
-				return;
-			}
-
-			$selected_username = $capable_users[0];
-
-			return add_option( UICH_USER_OPTION, $selected_username );
-		}
-
-		/**
-		 * Init_selected_user
-		 *
-		 * @since 1.0.0
-		 */
-		public static function get_selected_user() {
-			if ( false === get_option( UICH_USER_OPTION ) ) {
-				self::init_selected_user();
-			}
-
-			return get_option( UICH_USER_OPTION );
-		}
-
-		/**
-		 * Is_user_set
-		 *
-		 * @since 1.0.0
-		 */
-		public static function is_user_set() {
-			return get_option( UICH_USER_OPTION ) !== false;
-		}
-
-		/**
-		 * Set_user
-		 *
-		 * @since 1.0.0
-		 * @param string $username use for username.
-		 */
-		public static function set_user( $username = '' ) {
-			if ( apply_filters( 'uich_manage_token', 'is_token_set' ) ) {
-				return update_option( UICH_USER_OPTION, $username );
-			}
-
-			return add_option( UICH_USER_OPTION, $username );
+			return false;
 		}
 
 		/**

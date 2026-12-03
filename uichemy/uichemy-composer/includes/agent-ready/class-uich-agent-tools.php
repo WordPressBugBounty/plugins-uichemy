@@ -31,6 +31,11 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 	class Uich_Agent_Tools {
 
 		/**
+		 * Keys every collection item already uses; custom field labels never take them.
+		 */
+		const ITEM_KEYS = array( 'slug', 'title', 'url', 'agent_url', 'excerpt', 'content', 'date', 'modified', 'image', 'author' );
+
+		/**
 		 * Definition types.
 		 */
 		const TYPES = array( 'collection', 'ability', 'rest', 'link' );
@@ -39,6 +44,12 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 		 * Largest tool result, in bytes of JSON.
 		 */
 		const MAX_BYTES = 100000;
+
+		/**
+		 * Text arguments allowed this long or longer are messages: they keep their
+		 * line breaks. Shorter ones (names, emails, page addresses) are one line.
+		 */
+		const MULTILINE_MIN = 1000;
 
 		/**
 		 * Post types that are never exposed through a collection.
@@ -372,8 +383,10 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 					if ( ! is_scalar( $value ) ) {
 						return new WP_Error( 'uich_agent_bad_args', sprintf( '"%s" must be text.', $key ) );
 					}
-					$value = sanitize_text_field( (string) $value );
-					$max   = isset( $prop['maxLength'] ) ? (int) $prop['maxLength'] : 200;
+					$max = isset( $prop['maxLength'] ) ? (int) $prop['maxLength'] : 200;
+					// Long text (a message, a form's textarea) keeps its line breaks;
+					// short fields (names, emails, addresses) stay on one line.
+					$value = $max >= self::MULTILINE_MIN ? sanitize_textarea_field( (string) $value ) : sanitize_text_field( (string) $value );
 					if ( mb_strlen( $value ) > $max ) {
 						return new WP_Error( 'uich_agent_bad_args', sprintf( '"%s" is longer than %d characters.', $key, $max ) );
 					}
@@ -514,9 +527,10 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 				if ( ! preg_match( '/^[A-Za-z0-9_\-]{1,64}$/', $key ) || preg_match( self::SENSITIVE_META, $key ) ) {
 					return new WP_Error( 'uich_agent_tool_config', sprintf( 'The field "%s" cannot be exposed.', $key ) );
 				}
+				$label  = self::field_label( '' === $label ? ltrim( $key, '_' ) : sanitize_key( $label ), $taxonomies );
 				$meta[] = array(
 					'key'   => $key,
-					'label' => '' === $label ? ltrim( $key, '_' ) : sanitize_key( $label ),
+					'label' => $label,
 				);
 			}
 
@@ -529,6 +543,18 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 				'order'      => isset( $c['order'] ) && 'ASC' === strtoupper( (string) $c['order'] ) ? 'ASC' : 'DESC',
 				'per_page'   => isset( $c['per_page'] ) ? max( 1, min( 50, (int) $c['per_page'] ) ) : 10,
 			);
+		}
+
+		/**
+		 * A custom field's label, kept clear of the keys an item already uses
+		 * ("title", "url", a taxonomy): those get a "_field" suffix.
+		 *
+		 * @param string   $label      Label.
+		 * @param string[] $taxonomies Taxonomies shown on the item.
+		 * @return string
+		 */
+		private static function field_label( $label, array $taxonomies ) {
+			return in_array( $label, self::ITEM_KEYS, true ) || in_array( $label, $taxonomies, true ) ? $label . '_field' : $label;
 		}
 
 		/**
@@ -722,7 +748,7 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 					);
 
 				case 'ability':
-					$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $c['ability'] ) : null;
+					$ability = self::ability( $c['ability'] );
 					$schema  = $ability ? $ability->get_input_schema() : array();
 					if ( is_array( $schema ) && isset( $schema['type'] ) && 'object' === $schema['type'] ) {
 						return array(
@@ -821,16 +847,17 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 				$query['tax_query'] = $tax_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- agent filter.
 			}
 
-			$q     = new WP_Query( $query );
+			// Counted after the visibility rules, so the totals say nothing about hidden items.
+			$q     = Uich_Agent_Access::paged_query( $query, array( 'Uich_Agent_Access', 'visible' ) );
 			$items = array();
-			foreach ( Uich_Agent_Access::filter( $q->posts ) as $post ) {
+			foreach ( $q['posts'] as $post ) {
 				$items[] = self::collection_item( $post, $c, ! empty( $args['slug'] ) );
 			}
 			return array(
 				'items' => $items,
-				'total' => (int) $q->found_posts,
+				'total' => $q['total'],
 				'page'  => (int) $query['paged'],
-				'pages' => (int) $q->max_num_pages,
+				'pages' => $q['pages'],
 			);
 		}
 
@@ -890,7 +917,10 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 			foreach ( $c['meta'] as $m ) {
 				$value = get_post_meta( $post->ID, $m['key'], true );
 				if ( is_scalar( $value ) && '' !== (string) $value ) {
-					$item[ $m['label'] ] = (string) $value;
+					// A field labelled like a built-in key ("title", "url") must not
+					// replace the item's own value: it gets a "_field" suffix instead.
+					$label          = isset( $item[ $m['label'] ] ) || in_array( $m['label'], self::ITEM_KEYS, true ) ? $m['label'] . '_field' : $m['label'];
+					$item[ $label ] = (string) $value;
 				}
 			}
 			return $item;
@@ -904,7 +934,7 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 		 * @return array|WP_Error
 		 */
 		private static function run_ability( array $c, array $args ) {
-			$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $c['ability'] ) : null;
+			$ability = self::ability( $c['ability'] );
 			if ( ! $ability ) {
 				return new WP_Error( 'uich_agent_tool_unavailable', 'This tool is not available right now.' );
 			}
@@ -922,6 +952,42 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 		}
 
 		/**
+		 * A registered ability, or null. Checks first, so a saved tool whose
+		 * plugin is switched off does not log a "not found" notice.
+		 *
+		 * @param string $name Ability name.
+		 * @return WP_Ability|null
+		 */
+		public static function ability( $name ) {
+			if ( ! function_exists( 'wp_get_ability' ) || ! function_exists( 'wp_has_ability' ) || ! is_string( $name ) || '' === $name || ! wp_has_ability( $name ) ) {
+				return null;
+			}
+			return wp_get_ability( $name );
+		}
+
+		/**
+		 * Whether the site's REST policy refuses an anonymous visitor.
+		 *
+		 * Core's cookie check reads the nonce of the request that is running. When
+		 * an admin tests a tool from the dashboard, that nonce belongs to the admin,
+		 * not to the visitor this check stands in for, so it would always fail. It
+		 * is left out here; every other policy on the filter still applies.
+		 *
+		 * @return bool
+		 */
+		public static function visitor_refused() {
+			$priority = has_filter( 'rest_authentication_errors', 'rest_cookie_check_errors' );
+			if ( false !== $priority ) {
+				remove_filter( 'rest_authentication_errors', 'rest_cookie_check_errors', $priority );
+			}
+			$auth = apply_filters( 'rest_authentication_errors', null );
+			if ( false !== $priority ) {
+				add_filter( 'rest_authentication_errors', 'rest_cookie_check_errors', $priority );
+			}
+			return is_wp_error( $auth );
+		}
+
+		/**
 		 * REST read: an internal GET request as an anonymous visitor.
 		 *
 		 * @param array $c    Config.
@@ -931,8 +997,7 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 		private static function run_rest( array $c, array $args ) {
 			// Honour site policies that block anonymous REST access: rest_do_request()
 			// does not run the authentication check that a real HTTP request does.
-			$auth = apply_filters( 'rest_authentication_errors', null );
-			if ( is_wp_error( $auth ) ) {
+			if ( self::visitor_refused() ) {
 				return new WP_Error( 'uich_agent_tool_refused', 'The site did not allow this request.' );
 			}
 			$request = new WP_REST_Request( 'GET', $c['route'] );
@@ -1044,6 +1109,28 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 		 * ----------------------------------------------------------- */
 
 		/**
+		 * A stored config as it would be saved today. Tools saved before custom
+		 * field labels were kept clear of built-in keys ("title" is now
+		 * "title_field") must not count as changed, and switch off, on re-save.
+		 *
+		 * @param array $old Stored definition.
+		 * @return array
+		 */
+		private static function saved_config( array $old ) {
+			$config = isset( $old['config'] ) && is_array( $old['config'] ) ? $old['config'] : array();
+			if ( 'collection' !== $old['type'] || empty( $config['meta'] ) || ! is_array( $config['meta'] ) ) {
+				return $config;
+			}
+			$taxonomies = isset( $config['taxonomies'] ) ? (array) $config['taxonomies'] : array();
+			foreach ( $config['meta'] as $i => $m ) {
+				if ( is_array( $m ) && isset( $m['label'] ) ) {
+					$config['meta'][ $i ]['label'] = self::field_label( (string) $m['label'], $taxonomies );
+				}
+			}
+			return $config;
+		}
+
+		/**
 		 * Save a definition. New and changed definitions are saved disabled.
 		 *
 		 * @param array $def Definition.
@@ -1056,7 +1143,7 @@ if ( ! class_exists( 'Uich_Agent_Tools' ) ) {
 			}
 			$existing = self::definitions();
 			$old      = isset( $existing[ $clean['name'] ] ) ? $existing[ $clean['name'] ] : null;
-			$changed  = ! $old || $old['type'] !== $clean['type'] || $old['config'] !== $clean['config'] || $old['description'] !== $clean['description'] || $old['title'] !== $clean['title'];
+			$changed  = ! $old || $old['type'] !== $clean['type'] || self::saved_config( $old ) !== $clean['config'] || $old['description'] !== $clean['description'] || $old['title'] !== $clean['title'];
 			$clean['enabled']    = $changed ? false : ! empty( $old['enabled'] );
 			// Letting a plugin ability WRITE is a person's decision, made on the
 			// dashboard (Uich_Agent_Rest), never through the AI-facing ability.

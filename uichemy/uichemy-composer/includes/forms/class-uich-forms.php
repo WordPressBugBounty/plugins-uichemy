@@ -321,7 +321,7 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 					'methods'             => array( 'GET', 'POST' ),
 					'callback'            => array( __CLASS__, 'config_route' ),
 					'permission_callback' => function () {
-						return current_user_can( 'edit_posts' ); },
+						return current_user_can( 'edit_posts' ) && Uich_Forms::current_user_can_manage_delivery(); },
 				)
 			);
 		}
@@ -356,6 +356,65 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 			return 'publish' === get_post_status( (int) $post_id );
 		}
 
+		/**
+		 * The delivery settings a form stores: who gets its mail, the sender name and reply-to, and
+		 * the webhook. Values the current writer did not set are never adopted as theirs.
+		 */
+		const DELIVERY_KEYS = array( 'email_to', 'email_from', 'email_reply', 'email2', 'webhook' );
+
+		/**
+		 * May the current user read or change form delivery settings at all?
+		 *
+		 * Follows the UiChemy Role Manager: a role set to No Access or to content-only editing
+		 * cannot open the composer, so it may not see or change where submissions go either. Without
+		 * a Role Manager setting every editing role passes, as before.
+		 *
+		 * @return bool
+		 */
+		public static function current_user_can_manage_delivery() {
+			if ( class_exists( 'UiChemy_Roles' ) && ( UiChemy_Roles::is_content_only() || ! UiChemy_Roles::can_edit() ) ) {
+				return false;
+			}
+			return true;
+		}
+
+		/**
+		 * Is the current user trusted to choose where any visitor's submission is sent?
+		 *
+		 * Same rule as storing raw code: the user needs unfiltered_html and full composer access.
+		 *
+		 * @return bool
+		 */
+		public static function current_user_trusted_for_delivery() {
+			return self::current_user_can_manage_delivery() && current_user_can( 'unfiltered_html' );
+		}
+
+		/**
+		 * Prepare a stored form config before a trusted user's save marks it as trusted.
+		 *
+		 * The trusted flag covers every delivery value in the config. When the stored values were
+		 * not trusted (set by a lower role) and the trusted user did not set a value in this save,
+		 * that value is dropped, so it can never become trusted just because someone else saved
+		 * another setting of the same form. Dropped values were not honoured anyway.
+		 *
+		 * @param array    $current  Stored config for the form.
+		 * @param string[] $supplied Stored keys the current user set in this save.
+		 * @param int      $post_id  Post the config belongs to.
+		 * @return array
+		 */
+		public static function drop_untrusted_delivery( $current, $supplied, $post_id ) {
+			$current = is_array( $current ) ? $current : array();
+			if ( empty( $current ) || ! self::current_user_trusted_for_delivery() || self::delivery_trusted( $current, $post_id ) ) {
+				return $current;
+			}
+			foreach ( self::DELIVERY_KEYS as $key ) {
+				if ( ! in_array( $key, (array) $supplied, true ) ) {
+					unset( $current[ $key ] );
+				}
+			}
+			return $current;
+		}
+
 		public static function config_route( $request ) {
 			$post_id  = (int) $request->get_param( 'post_id' );
 			$form_key = sanitize_key( (string) $request->get_param( 'form_key' ) );
@@ -380,12 +439,13 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 				'webhook'     => esc_url_raw( (string) $request->get_param( 'webhook' ) ),
 				// Security audit A04-C1: who may send this form's mail to an address of their
 				// choosing, or post it to a webhook. See delivery_trusted().
-				'trusted'     => current_user_can( 'unfiltered_html' ),
+				'trusted'     => self::current_user_trusted_for_delivery(),
 			);
 			$all = get_post_meta( $post_id, self::CONFIG_META, true );
 			$all = is_array( $all ) ? $all : array();
 			// Merge: the Form tab sends its five fields only, and must not wipe the
 			// subject / success message / store an AI set with forms > configure.
+			// All five delivery values are written here, so none of them is carried over.
 			$all[ $form_key ] = array_merge( isset( $all[ $form_key ] ) && is_array( $all[ $form_key ] ) ? $all[ $form_key ] : array(), $cfg );
 			update_post_meta( $post_id, self::CONFIG_META, $all );
 			return new WP_REST_Response( array( 'ok' => true ), 200 );

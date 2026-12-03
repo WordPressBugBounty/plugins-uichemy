@@ -225,12 +225,18 @@ class Uich_Webpage_Import {
 	 * @return WP_HTTP_Response
 	 */
 	public function maybe_report_rest_error( $response, $server, $request ) {
-		if ( false === strpos( $request->get_route(), '/uichemy/v2/webpage/' ) ) {
+		if ( 0 !== strpos( $request->get_route(), '/uichemy/v2/webpage/' ) ) {
 			return $response;
 		}
 
 		$status = $response->get_status();
 		if ( $status < 400 ) {
+			return $response;
+		}
+
+		// Only report for signed-in administrators, the only people who can use these routes.
+		// Refused, unauthorised and unknown routes say nothing about a real import failure.
+		if ( ! current_user_can( 'manage_options' ) || in_array( (int) $status, array( 401, 403, 404 ), true ) ) {
 			return $response;
 		}
 
@@ -256,6 +262,13 @@ class Uich_Webpage_Import {
 			'IMPORT_ELEMENTOR_NOT_ACTIVE',
 		);
 		$level = in_array( $error_code, $critical_codes, true ) ? 'fatal' : 'error';
+
+		// Keep the number of reports per hour small so a burst of failures cannot flood the service.
+		$sent = (int) get_transient( 'uich_webpage_error_reports' );
+		if ( $sent >= 30 ) {
+			return $response;
+		}
+		set_transient( 'uich_webpage_error_reports', $sent + 1, HOUR_IN_SECONDS );
 
 		$api = new Uich_Webpage_Api();
 		$api->report_error(
@@ -1681,8 +1694,17 @@ class Uich_Webpage_Import {
 			return true;
 		}
 
-		// Installed but not active - activate it.
+		// The importer only ever switches to its own theme, never to another one.
+		if ( self::IMPORT_THEME_SLUG !== $theme_slug ) {
+			return false;
+		}
+
+		// Installed but not active - activate it, unless the network has not
+		// allowed this theme on the site (same rule as the Themes screen).
 		if ( $theme->exists() ) {
+			if ( ! $theme->is_allowed() ) {
+				return false;
+			}
 			switch_theme( $theme_slug );
 			return ( wp_get_theme()->get_stylesheet() === $theme_slug );
 		}
@@ -1758,7 +1780,10 @@ class Uich_Webpage_Import {
 
 		$wp_filesystem->delete( $zip_path );
 
-		// Activate the theme.
+		// Activate the theme, only where the network allows it on this site.
+		if ( ! $theme->is_allowed() ) {
+			return false;
+		}
 		switch_theme( $theme_slug );
 		return ( wp_get_theme()->get_stylesheet() === $theme_slug );
 	}
@@ -12941,7 +12966,9 @@ class Uich_Webpage_Import {
 					array(
 						'timeout'          => 30,
 						'connect_timeout'  => 10,
-						'follow_redirects' => true,
+						// Only the address checked above may be fetched here. A redirect is not
+						// followed: that image falls back to download_url(), which checks every hop.
+						'follow_redirects' => false,
 						'useragent'        => 'WordPress/' . get_bloginfo( 'version' ) . '; ' . home_url(),
 					)
 				);

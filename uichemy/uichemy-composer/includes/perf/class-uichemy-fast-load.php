@@ -1865,41 +1865,45 @@ if ( ! class_exists( 'UiChemy_Fast_Load' ) ) {
 			$fast  = ! $cb_doc && self::should_optimize() && ! empty( self::$roles );
 			$role  = $fast ? ( self::$roles[ (string) $uid ] ?? '' ) : '';
 
+			// Edited with WP_HTML_Tag_Processor, never by string replacement: a regex
+			// sees "<img" written inside an attribute value as a tag, and the quotes it
+			// adds there can end that value and turn the rest into live attributes.
 			$lazy_srcs = array();
-			$html      = preg_replace_callback(
-				'#<img\b[^>]*>#i',
-				static function ( $m ) use ( $fast, $role, $index, $cb_doc, &$lazy_srcs ) {
-					$tag = $m[0];
-					if ( preg_match( '#\s(?:loading|fetchpriority)\s*=#i', $tag ) ) {
+			if ( $has_img ) {
+				$tags = new WP_HTML_Tag_Processor( $html );
+				while ( $tags->next_tag( array( 'tag_name' => 'IMG' ) ) ) {
+					$loading = $tags->get_attribute( 'loading' );
+					if ( null !== $loading || null !== $tags->get_attribute( 'fetchpriority' ) ) {
 						// Already lazy in the authored markup: its preload must still go.
-						if ( preg_match( '#\sloading\s*=\s*([\'"]?)lazy\1#i', $tag ) && preg_match( '#\ssrc\s*=\s*([\'"])(.*?)\1#i', $tag, $src ) ) {
-							$lazy_srcs[ html_entity_decode( $src[2] ) ] = true;
+						$src = $tags->get_attribute( 'src' );
+						if ( is_string( $loading ) && 'lazy' === strtolower( trim( $loading ) ) && is_string( $src ) ) {
+							$lazy_srcs[ $src ] = true;
 						}
-						return $tag;
+						continue;
 					}
 					if ( $fast && ( 'header' === $role || 'hero' === $role ) && self::$eager_images < 4 ) {
 						self::$eager_images++;
-						return $tag;
+						continue;
 					}
 					if ( $cb_doc ) {
 						if ( self::$eager_images < 4 ) {
 							self::$eager_images++;
-							return $tag;
+							continue;
 						}
 					} elseif ( ! $fast && $index < 2 ) {
-						return $tag;
+						continue;
 					}
-					$tag = preg_replace( '#<img\b#i', '<img loading="lazy"', $tag, 1 );
-					if ( ! preg_match( '#\sdecoding\s*=#i', $tag ) ) {
-						$tag = preg_replace( '#<img\b#i', '<img decoding="async"', $tag, 1 );
+					$tags->set_attribute( 'loading', 'lazy' );
+					if ( null === $tags->get_attribute( 'decoding' ) ) {
+						$tags->set_attribute( 'decoding', 'async' );
 					}
-					if ( preg_match( '#\ssrc\s*=\s*([\'"])(.*?)\1#i', $tag, $src ) ) {
-						$lazy_srcs[ html_entity_decode( $src[2] ) ] = true;
+					$src = $tags->get_attribute( 'src' );
+					if ( is_string( $src ) ) {
+						$lazy_srcs[ $src ] = true;
 					}
-					return $tag;
-				},
-				$html
-			);
+				}
+				$html = $tags->get_updated_html();
+			}
 
 			// Markup exported from React SSR ships a <link rel="preload" as="image"> for
 			// every <img>. A preload fetches immediately and defeats loading="lazy".
@@ -1911,26 +1915,24 @@ if ( ! class_exists( 'UiChemy_Fast_Load' ) ) {
 			if ( false !== stripos( $html, 'preload' ) ) {
 				$drop_all = $fast && 'header' !== $role && 'hero' !== $role;
 				$boost    = $fast && 'hero' === $role;
-				$html     = preg_replace_callback(
-					'#<link\b[^>]*>#i',
-					static function ( $m ) use ( $lazy_srcs, $drop_all, $boost ) {
-						$tag = $m[0];
-						if ( ! preg_match( '#\srel\s*=\s*([\'"]?)preload\1#i', $tag ) || ! preg_match( '#\sas\s*=\s*([\'"]?)image\1#i', $tag ) ) {
-							return $tag;
-						}
-						if ( $drop_all ) {
-							return '';
-						}
-						if ( preg_match( '#\shref\s*=\s*([\'"])(.*?)\1#i', $tag, $href ) && isset( $lazy_srcs[ html_entity_decode( $href[2] ) ] ) ) {
-							return '';
-						}
-						if ( $boost && ! preg_match( '#\sfetchpriority\s*=#i', $tag ) ) {
-							return preg_replace( '#<link\b#i', '<link fetchpriority="high"', $tag, 1 );
-						}
-						return $tag;
-					},
-					$html
-				);
+				// A dropped preload loses its rel: the tag stays but fetches nothing.
+				$tags = new WP_HTML_Tag_Processor( $html );
+				while ( $tags->next_tag( array( 'tag_name' => 'LINK' ) ) ) {
+					$rel = strtolower( trim( (string) $tags->get_attribute( 'rel' ) ) );
+					$as  = strtolower( trim( (string) $tags->get_attribute( 'as' ) ) );
+					if ( 'preload' !== $rel || 'image' !== $as ) {
+						continue;
+					}
+					$href = $tags->get_attribute( 'href' );
+					if ( $drop_all || ( is_string( $href ) && isset( $lazy_srcs[ $href ] ) ) ) {
+						$tags->remove_attribute( 'rel' );
+						continue;
+					}
+					if ( $boost && null === $tags->get_attribute( 'fetchpriority' ) ) {
+						$tags->set_attribute( 'fetchpriority', 'high' );
+					}
+				}
+				$html = $tags->get_updated_html();
 			}
 
 			return $html;
@@ -2390,7 +2392,8 @@ if ( ! class_exists( 'UiChemy_Fast_Load' ) ) {
 				if ( '' !== trim( $scoped ) ) {
 					$label     = ! empty( $sec['label'] ) ? ' [' . esc_html( $sec['label'] ) . ']' : '';
 					$label    .= ' (' . $role . ')';
-					$css_out[] = "/* Section UID: {$uid}{$label} */\n" . $scoped;
+					$safe_uid  = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $uid );
+					$css_out[] = "/* Section UID: {$safe_uid}{$label} */\n" . $scoped;
 				}
 			}
 

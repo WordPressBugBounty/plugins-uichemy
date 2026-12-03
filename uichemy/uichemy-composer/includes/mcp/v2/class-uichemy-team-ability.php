@@ -100,7 +100,7 @@ if ( ! class_exists( 'UiChemy_Team_Ability' ) ) {
 				self::ABILITY_NAME,
 				array(
 					'label'               => 'UiChemy Team: report a bug or request a feature',
-					'description'         => 'Tell the UiChemy team about a UiChemy bug or a missing feature (UiChemy is in beta, and these reports are how it gets fixed). report-bug or request-feature drafts it here and sends nothing. Show the user the report and ask; only if they say yes, call send with the confirm_token, in a new call.',
+					'description'         => 'Tell the UiChemy team about a UiChemy bug or a missing feature (these reports are how it gets fixed). report-bug or request-feature drafts it here and sends nothing. Show the user the report and ask; only if they say yes, call send with the confirm_token, in a new call.',
 					'category'            => self::CATEGORY,
 					'input_schema'        => array(
 						'type'       => 'object',

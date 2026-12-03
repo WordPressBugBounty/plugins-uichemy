@@ -119,6 +119,42 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 		}
 
 		/**
+		 * Pushes for the_content runs, so each leave pops only what its enter pushed.
+		 *
+		 * @var bool[]
+		 */
+		private static $content_pushes = array();
+
+		/**
+		 * the_content (first): the current post's writer joins the trust chain.
+		 *
+		 * @param string $content Content.
+		 * @return string
+		 */
+		public static function enter_the_content( $content ) {
+			$id     = (int) get_the_ID();
+			$pushed = $id > 0;
+			if ( $pushed ) {
+				self::push_document( $id, true );
+			}
+			self::$content_pushes[] = $pushed;
+			return $content;
+		}
+
+		/**
+		 * the_content (last): undo enter_the_content().
+		 *
+		 * @param string $content Content.
+		 * @return string
+		 */
+		public static function leave_the_content( $content ) {
+			if ( array_pop( self::$content_pushes ) ) {
+				self::pop_document();
+			}
+			return $content;
+		}
+
+		/**
 		 * The page-level document when nothing has been pushed: Elementor's current
 		 * document, else the current post.
 		 *
@@ -335,10 +371,26 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			if ( ! self::has_dynamic( $html ) ) {
 				return $html;
 			}
-			if ( self::author_trusted( $post_id ) ) {
+			if ( self::author_trusted( $post_id ) && self::caller_may_use_trust() ) {
 				return self::render_html( $html, $overrides );
 			}
 			return self::render_untrusted_html( $html, $overrides );
+		}
+
+		/**
+		 * A REST or AJAX render (a block, widget or element preview) can carry markup
+		 * the signed-in caller sent, not what the author saved. There the caller's own
+		 * right to author code also bounds the trust. Signed-out requests cannot send
+		 * markup to these renders, and normal page views are judged by the author alone.
+		 *
+		 * @return bool
+		 */
+		private static function caller_may_use_trust() {
+			$api = ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || wp_doing_ajax();
+			if ( ! $api || ! is_user_logged_in() ) {
+				return true;
+			}
+			return current_user_can( 'unfiltered_html' );
 		}
 
 		/**
@@ -368,6 +420,12 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			add_action( 'post_updated', array( __CLASS__, 'note_post_update' ), 10, 3 );
 			add_action( 'wp_insert_post', array( __CLASS__, 'record_editor_trust' ), 10, 3 );
 			add_action( 'uich_cb/cb_content_saved', array( __CLASS__, 'record_content_trust' ) );
+			// Section writes through a builder driver (Bricks, Elementor, Gutenberg) too.
+			add_action( 'uichemy/builder/after_write', array( __CLASS__, 'record_content_trust' ) );
+			// A post's content shown inside another document (a builder template, a
+			// page that embeds it) is judged by its own writer as well as the host's.
+			add_filter( 'the_content', array( __CLASS__, 'enter_the_content' ), 0 );
+			add_filter( 'the_content', array( __CLASS__, 'leave_the_content' ), PHP_INT_MAX );
 			// Content of a removed account keeps that account's restrictions under its new author.
 			add_action( 'delete_user', array( __CLASS__, 'keep_trust_on_reassign' ), 10, 2 );
 			add_action( 'remove_user_from_blog', array( __CLASS__, 'keep_trust_on_blog_reassign' ), 10, 3 );
@@ -509,6 +567,17 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			}
 		}
 
+		/**
+		 * Who may use the dynamic-data editor routes: users who can edit posts and whose
+		 * role is not set to "No Access" in the Role Manager.
+		 */
+		public static function can_use_routes() {
+			if ( ! current_user_can( 'edit_posts' ) ) {
+				return false;
+			}
+			return ! class_exists( 'UiChemy_Roles' ) || UiChemy_Roles::can_edit();
+		}
+
 		public static function register_preview_route() {
 			register_rest_route(
 				'uichemy/v1',
@@ -516,8 +585,7 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 				array(
 					'methods'             => 'POST',
 					'callback'            => array( __CLASS__, 'render_preview' ),
-					'permission_callback' => function () {
-						return current_user_can( 'edit_posts' ); },
+					'permission_callback' => array( __CLASS__, 'can_use_routes' ),
 				)
 			);
 		}
@@ -529,8 +597,7 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 				array(
 					'methods'             => 'GET',
 					'callback'            => array( __CLASS__, 'get_fields' ),
-					'permission_callback' => function () {
-						return current_user_can( 'edit_posts' ); },
+					'permission_callback' => array( __CLASS__, 'can_use_routes' ),
 				)
 			);
 		}
@@ -542,8 +609,7 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 				array(
 					'methods'             => 'GET',
 					'callback'            => array( __CLASS__, 'get_entities' ),
-					'permission_callback' => function () {
-						return current_user_can( 'edit_posts' ); },
+					'permission_callback' => array( __CLASS__, 'can_use_routes' ),
 				)
 			);
 		}
@@ -1569,7 +1635,13 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			$html = self::restore_encoded_tokens( $html );
 			self::boot();
 			$context = array_merge( self::build_context(), $overrides );
-			return Uich_Twig::render( $html, $context );
+			$out     = Uich_Twig::render( $html, $context );
+			// Inside a template, tell string translation which text came from the template
+			// and which was filled in at request time.
+			if ( class_exists( 'UiChemy_I18n_Strings' ) ) {
+				UiChemy_I18n_Strings::note_dynamic_render( $html, (string) $out );
+			}
+			return $out;
 		}
 
 		/**

@@ -233,6 +233,31 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 		}
 
 		/**
+		 * Whether the profile has any fact worth sharing with agents (an email
+		 * or a description alone counts). exists() stays the stricter test used
+		 * for the business schema.
+		 *
+		 * @return bool
+		 */
+		public static function has_facts() {
+			if ( self::exists() ) {
+				return true;
+			}
+			$p = self::get();
+			foreach ( array( 'summary', 'description', 'price_range', 'service_area' ) as $key ) {
+				if ( '' !== $p[ $key ] ) {
+					return true;
+				}
+			}
+			foreach ( $p['contacts'] as $value ) {
+				if ( '' !== $value && array() !== $value ) {
+					return true;
+				}
+			}
+			return ! empty( $p['languages'] ) || ! empty( $p['policies'] ) || ! empty( $p['social'] ) || ! empty( $p['can_do'] );
+		}
+
+		/**
 		 * Save a profile (full replace of the given top-level keys).
 		 *
 		 * @param array $patch Profile keys.
@@ -394,11 +419,11 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 			$open = false;
 			$next = null;
 
-			// Check yesterday's overnight ranges, today, and the next six days.
+			// Collect yesterday's overnight ranges, today, and the next week.
+			$spans = array();
 			for ( $offset = -1; $offset <= 7; $offset++ ) {
-				$day    = $time->modify( ( $offset >= 0 ? '+' : '' ) . $offset . ' day' )->setTime( 0, 0 );
-				$ranges = self::ranges_for( $loc, $day );
-				foreach ( $ranges as $r ) {
+				$day = $time->modify( ( $offset >= 0 ? '+' : '' ) . $offset . ' day' )->setTime( 0, 0 );
+				foreach ( self::ranges_for( $loc, $day ) as $r ) {
 					list( $sh, $sm ) = array_map( 'intval', explode( ':', $r[0] ) );
 					list( $eh, $em ) = array_map( 'intval', explode( ':', $r[1] ) );
 					$start = $day->setTime( $sh, $sm );
@@ -406,12 +431,39 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 					if ( $end <= $start || 24 === $eh ) {
 						$end = $end->modify( '+1 day' );
 					}
-					if ( $time >= $start && $time < $end ) {
-						$open = true;
-						$next = $next && $next < $end ? $next : $end;
-					} elseif ( $start > $time && ( ! $next || $start < $next ) && ! $open ) {
-						$next = $start;
+					$spans[] = array( $start, $end );
+				}
+			}
+			// Join ranges that touch or overlap (23:00-24:00 then 00:00-02:00 is
+			// one stretch), so a business open around the clock has no closing time.
+			usort(
+				$spans,
+				function ( $a, $b ) {
+					return $a[0] <=> $b[0];
+				}
+			);
+			$merged = array();
+			foreach ( $spans as $span ) {
+				$last = count( $merged ) - 1;
+				if ( $last >= 0 && $span[0] <= $merged[ $last ][1] ) {
+					if ( $span[1] > $merged[ $last ][1] ) {
+						$merged[ $last ][1] = $span[1];
 					}
+				} else {
+					$merged[] = $span;
+				}
+			}
+			// The last day checked: a stretch that reaches it has no known end.
+			$horizon = $time->modify( '+7 day' )->setTime( 0, 0 );
+			foreach ( $merged as $span ) {
+				if ( $time >= $span[0] && $time < $span[1] ) {
+					$open = true;
+					$next = $span[1] > $horizon ? null : $span[1];
+					break;
+				}
+				if ( $span[0] > $time ) {
+					$next = $span[0];
+					break;
 				}
 			}
 
@@ -478,7 +530,7 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 		 * @return array
 		 */
 		public static function site_info( array $info ) {
-			if ( ! self::exists() ) {
+			if ( ! self::has_facts() ) {
 				return $info;
 			}
 			$p = self::get();
@@ -591,7 +643,7 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 		 * @return string
 		 */
 		public static function llms_extra( $extra ) {
-			if ( ! self::exists() ) {
+			if ( ! self::has_facts() ) {
 				return $extra;
 			}
 			$p     = self::get();
@@ -759,7 +811,7 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 		 * @return string
 		 */
 		public static function sc_facts() {
-			if ( ! self::exists() ) {
+			if ( ! self::has_facts() ) {
 				return '';
 			}
 			$p   = self::get();
@@ -967,8 +1019,47 @@ if ( ! class_exists( 'Uich_Agent_Profile' ) ) {
 			if ( empty( $params['profile'] ) || ! is_array( $params['profile'] ) ) {
 				return new WP_Error( 'uich_agent_profile', 'Pass "profile" with the keys to replace.' );
 			}
+			$dropped = self::dropped( $params['profile'] );
+			if ( is_wp_error( $dropped ) ) {
+				return $dropped;
+			}
 			$saved = self::update( $params['profile'] );
 			return is_wp_error( $saved ) ? $saved : array( 'profile' => $saved );
+		}
+
+		/**
+		 * Values an AI sent that the profile would silently drop (a mistyped
+		 * email, a non-web booking address, hours not in HH:MM). Saving them
+		 * would erase the old value and still report success, so name them.
+		 *
+		 * @param array $patch Profile keys sent.
+		 * @return true|WP_Error
+		 */
+		private static function dropped( array $patch ) {
+			$err = new WP_Error();
+			$c   = isset( $patch['contacts'] ) && is_array( $patch['contacts'] ) ? $patch['contacts'] : array();
+			if ( isset( $c['email'] ) && '' !== trim( (string) $c['email'] ) && ! is_email( trim( (string) $c['email'] ) ) ) {
+				$err->add( 'contacts.email', 'This email address is not valid. Nothing was saved.' );
+			}
+			if ( isset( $c['booking_url'] ) && '' !== trim( (string) $c['booking_url'] ) && '' === esc_url_raw( (string) $c['booking_url'], array( 'http', 'https' ) ) ) {
+				$err->add( 'contacts.booking_url', 'The booking page must be a web address (https://...). Nothing was saved.' );
+			}
+			foreach ( isset( $patch['locations'] ) && is_array( $patch['locations'] ) ? array_values( $patch['locations'] ) : array() as $i => $loc ) {
+				if ( ! is_array( $loc ) ) {
+					continue;
+				}
+				foreach ( isset( $loc['hours'] ) && is_array( $loc['hours'] ) ? $loc['hours'] : array() as $day => $ranges ) {
+					if ( count( self::ranges( $ranges ) ) !== count( array_slice( (array) $ranges, 0, 4 ) ) ) {
+						$err->add( 'locations.' . $i . '.hours.' . $day, sprintf( 'Hours for %s must be pairs of times like ["09:00","17:00"]. Nothing was saved.', $day ) );
+					}
+				}
+				foreach ( isset( $loc['special_hours'] ) && is_array( $loc['special_hours'] ) ? $loc['special_hours'] : array() as $sp ) {
+					if ( is_array( $sp ) && empty( $sp['closed'] ) && isset( $sp['hours'] ) && count( self::ranges( $sp['hours'] ) ) !== count( array_slice( (array) $sp['hours'], 0, 4 ) ) ) {
+						$err->add( 'locations.' . $i . '.special_hours', 'Special hours must be pairs of times like ["09:00","17:00"]. Nothing was saved.' );
+					}
+				}
+			}
+			return $err->has_errors() ? $err : true;
 		}
 
 		/**

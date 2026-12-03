@@ -262,6 +262,11 @@ class UiChemy_Bricks_Composer extends \Bricks\Element {
 			// $render_settings here stops render_html() from ALSO emitting it
 			// inline, which would run it twice on the front end.
 			unset( $render_settings['raw_js'] );
+		} elseif ( '' !== trim( $raw_js ) && ! ( class_exists( 'Uich_Dynamic' ) ? Uich_Dynamic::author_trusted() : current_user_can( 'unfiltered_html' ) ) ) {
+			// Builder canvas: the section's JavaScript runs in the browser of whoever
+			// opens the builder, so it needs the same trust gate as the front end
+			// (below), the Gutenberg block preview and the Elementor widget.
+			unset( $render_settings['raw_js'] );
 		}
 
 		// Merge the native Bricks per-slot controls (uichemy_slot_{i}_*) into the

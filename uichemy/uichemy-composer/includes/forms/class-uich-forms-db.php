@@ -197,6 +197,23 @@ if ( ! class_exists( 'Uich_Forms_DB' ) ) {
 			return $submission_id;
 		}
 
+		/**
+		 * How many submissions nobody has opened yet, across every form. 0 while the
+		 * table does not exist (forms never used on this site).
+		 *
+		 * @return int
+		 */
+		public static function count_unread() {
+			global $wpdb;
+			$t = self::table_submissions();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A live count; caching it would show a stale badge.
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $t ) ) !== $t ) {
+				return 0;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Table name is a trusted $wpdb->prefix constant; the query takes no user input.
+			return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$t}` WHERE is_read = 0" );
+		}
+
 		/** Distinct forms that have submissions, with total + unread counts. */
 		public static function get_forms() {
 			global $wpdb;

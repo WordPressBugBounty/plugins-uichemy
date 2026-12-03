@@ -37,7 +37,34 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 			if ( ! isset( $reg[ $name ] ) ) {
 				return $value;
 			}
-			return call_user_func( $reg[ $name ], $value, $args );
+			$out = call_user_func( $reg[ $name ], $value, $args );
+			// Raw markup stays raw through further filters (|raw|replace, |raw|split
+			// and so on). Only output derived from markup this request marked raw
+			// itself carries that over; any other string that happens to start with
+			// the marker is still data.
+			if ( self::is_trusted_raw( $value ) ) {
+				self::issue_derived( $out );
+			}
+			return $out;
+		}
+
+		/**
+		 * Record marked strings a filter derived from trusted raw markup.
+		 *
+		 * @param mixed $v Filter output.
+		 */
+		private static function issue_derived( $v ) {
+			if ( is_array( $v ) ) {
+				foreach ( $v as $item ) {
+					if ( self::is_marked_raw( $item ) ) {
+						self::$issued[ self::issued_key( $item ) ] = true;
+					}
+				}
+				return;
+			}
+			if ( self::is_marked_raw( $v ) ) {
+				self::$issued[ self::issued_key( $v ) ] = true;
+			}
 		}
 
 		/**
@@ -111,7 +138,30 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 			}
 			$v    = true === $v ? '1' : self::strip_marks( (string) $v );
 			$json = wp_json_encode( $v, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE );
-			return is_string( $json ) && strlen( $json ) >= 2 ? substr( $json, 1, -1 ) : '';
+			if ( ! is_string( $json ) || strlen( $json ) < 2 ) {
+				return '';
+			}
+			// Square brackets as \u escapes, so a value inside a script cannot form a
+			// shortcode when the page is later run through shortcodes.
+			return str_replace( array( '[', ']' ), array( '\\u005B', '\\u005D' ), substr( $json, 1, -1 ) );
+		}
+
+		/**
+		 * Keep only plain data (scalars, arrays, plain objects) for encoding. WordPress
+		 * objects such as users, posts and terms carry account and private fields, so
+		 * they are dropped rather than encoded property by property.
+		 *
+		 * @param mixed $v Value.
+		 * @return mixed
+		 */
+		private static function plain_data( $v ) {
+			if ( is_array( $v ) ) {
+				return array_map( array( __CLASS__, 'plain_data' ), $v );
+			}
+			if ( $v instanceof stdClass ) {
+				return (object) array_map( array( __CLASS__, 'plain_data' ), get_object_vars( $v ) );
+			}
+			return is_object( $v ) ? null : $v;
 		}
 
 		private static function registry() {
@@ -384,7 +434,7 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 
 			/* utility ---------------------------------------------------------- */
 			$f['json_encode'] = function ( $v ) {
-				return wp_json_encode( $v );
+				return wp_json_encode( self::plain_data( $v ) );
 			};
 
 			/**

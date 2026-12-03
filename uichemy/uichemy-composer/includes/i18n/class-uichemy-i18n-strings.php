@@ -83,6 +83,25 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		private static $sent = array();
 
 		/**
+		 * Longest text registered as a string, in bytes. Longer text is still translated
+		 * if a translation exists, but is not added to the list.
+		 */
+		const MAX_LENGTH = 2000;
+
+		/**
+		 * Most strings the registry keeps. Beyond this nothing new is added.
+		 */
+		const MAX_STRINGS = 5000;
+
+		/**
+		 * Dynamic renders during the current template render: pairs of
+		 * (template text, rendered text), both with entities decoded.
+		 *
+		 * @var array<int,array{0:string,1:string}>
+		 */
+		private static $dynamic = array();
+
+		/**
 		 * Attach hooks. Safe to call more than once.
 		 *
 		 * @return void
@@ -117,6 +136,53 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		 */
 		public static function leave() {
 			self::$depth = max( 0, self::$depth - 1 );
+			if ( 0 === self::$depth ) {
+				self::$dynamic = array();
+			}
+		}
+
+		/**
+		 * Remember a dynamic render that happened inside a template.
+		 *
+		 * Values filled in at request time (from the visitor's request, the current user, a
+		 * loop) are not the template author's wording. Text that appears in the rendered result
+		 * but not in the template itself is therefore never registered as a string, so visitors
+		 * cannot add entries to the translators' list.
+		 *
+		 * @param string $source Template before rendering.
+		 * @param string $output Rendered result.
+		 * @return void
+		 */
+		public static function note_dynamic_render( $source, $output ) {
+			if ( ! self::in_scope() || (string) $source === (string) $output ) {
+				return;
+			}
+			self::$dynamic[] = array( self::plain_text( $source ), self::plain_text( $output ) );
+		}
+
+		/**
+		 * Decode entities so template and rendered text compare like DOM text does.
+		 *
+		 * @param string $html Markup.
+		 * @return string
+		 */
+		private static function plain_text( $html ) {
+			return html_entity_decode( (string) $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		}
+
+		/**
+		 * Was this text produced by a dynamic render rather than written in the template?
+		 *
+		 * @param string $core Trimmed text.
+		 * @return bool
+		 */
+		private static function is_dynamic_text( $core ) {
+			foreach ( self::$dynamic as $pair ) {
+				if ( false !== strpos( $pair[1], $core ) && false === strpos( $pair[0], $core ) ) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		/**
@@ -204,10 +270,18 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		 * @return void
 		 */
 		public static function register( $core ) {
+			// Only the template's own wording, within reasonable size: request-time values
+			// and very long text are not added to the stored list.
+			if ( strlen( (string) $core ) > self::MAX_LENGTH || self::is_dynamic_text( (string) $core ) ) {
+				return;
+			}
 			$name = self::name_for( $core );
 
 			$registry = self::registry();
 			if ( ! isset( $registry[ $name ] ) ) {
+				if ( count( $registry ) >= self::MAX_STRINGS ) {
+					return;
+				}
 				self::$registry[ $name ] = $core;
 				self::$dirty             = true;
 			}

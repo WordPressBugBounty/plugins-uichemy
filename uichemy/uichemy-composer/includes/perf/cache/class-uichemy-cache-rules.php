@@ -241,10 +241,11 @@ if ( ! class_exists( 'UiChemy_Cache_Rules' ) ) {
 				}
 			}
 			$labels = array(
-				'day_of_week' => 'UiChemy Theme Builder (day of week condition)',
-				'os'          => 'UiChemy Theme Builder (operating system condition)',
-				'browser'     => 'UiChemy Theme Builder (browser condition)',
-				'request'     => 'UiChemy dynamic data (request values)',
+				'day_of_week'   => 'UiChemy Theme Builder (day of week condition)',
+				'os'            => 'UiChemy Theme Builder (operating system condition)',
+				'browser'       => 'UiChemy Theme Builder (browser condition)',
+				'request'       => 'UiChemy dynamic data (request values)',
+				'module_studio' => 'UiChemy Module Studio (visitor or time condition)',
 			);
 			self::refuse( 'rule_pack', isset( $labels[ $what ] ) ? $labels[ $what ] : 'UiChemy' );
 		}

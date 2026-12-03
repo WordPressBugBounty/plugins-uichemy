@@ -135,7 +135,7 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 				self::NAME,
 				array(
 					'label'               => 'UiChemy Builder: Agent Ready',
-					'description'         => 'Agent Ready: make this site usable by AI agents (Markdown pages, llms.txt, discovery files, tools and forms for AI in the visitor\'s browser). Actions: audit (score the site as an agent meets it and list what to fix); list-settings / update-settings (every Agent Ready setting); get-page-md / update-page-md / patch-page-md (the Markdown AI reads for one page); get-llms / update-llms / patch-llms (the llms.txt file).',
+					'description'         => 'Agent Ready: make this site usable by AI agents (Markdown pages, llms.txt, discovery files, tools and forms for AI in the visitor\'s browser). Actions: audit (score the site as an agent meets it and list what to fix); list-settings / update-settings (every Agent Ready setting); get-page-md / update-page-md / patch-page-md (the Markdown AI reads for one page); get-llms / update-llms / patch-llms (the llms.txt file); list-forms / update-form (which forms AI may fill or send).',
 					'category'            => self::CATEGORY,
 					'input_schema'        => array(
 						'type'       => 'object',
@@ -291,6 +291,41 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 					'required'    => array( 'edits' ),
 					'readonly'    => false,
 					'callback'    => array( __CLASS__, 'act_patch_llms' ),
+				),
+				'list-forms'    => array(
+					'description' => 'Every UiChemy form on the site: page, form key, fields and its mode for AI ("off", "confirm" or "submit"). Read this before update-form.',
+					'params'      => array(),
+					'readonly'    => true,
+					'callback'    => array( 'Uich_Agent_Forms', 'act_site_forms' ),
+				),
+				'update-form'   => array(
+					'description' => 'Let AI use one form. mode "confirm": AI in the visitor\'s browser fills it and the visitor presses Send. "submit": AI may send it by itself, but only while the owner has switched on "Let AI press Send" in Agent Ready (agents cannot change that switch); ask the owner before choosing it. "off" stops it. Give a tool name (lower-case, underscores, e.g. "book_table") and a one-line description of when AI should use the form. A later change to the form\'s fields switches it off for AI until it is set again.',
+					'params'      => array(
+						'page_id'     => array(
+							'type'        => 'integer',
+							'description' => 'Page ID from list-forms.',
+						),
+						'form_key'    => array(
+							'type'        => 'string',
+							'description' => 'Form key from list-forms.',
+						),
+						'mode'        => array(
+							'type' => 'string',
+							'enum' => array( 'off', 'confirm', 'submit' ),
+						),
+						'tool'        => array(
+							'type'        => 'string',
+							'description' => 'Tool name AI sees, e.g. "send_enquiry".',
+						),
+						'title'       => array( 'type' => 'string' ),
+						'description' => array(
+							'type'        => 'string',
+							'description' => 'When AI should use it, e.g. "Book a table for a date and number of guests."',
+						),
+					),
+					'required'    => array( 'page_id', 'form_key', 'mode' ),
+					'readonly'    => false,
+					'callback'    => array( 'Uich_Agent_Forms', 'act_set' ),
 				),
 			);
 		}

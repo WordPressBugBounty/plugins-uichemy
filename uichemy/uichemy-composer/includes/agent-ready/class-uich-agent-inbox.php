@@ -37,6 +37,11 @@ if ( ! class_exists( 'Uich_Agent_Inbox' ) ) {
 		const PENDING_PER_CLIENT = 3;
 
 		/**
+		 * Fewest digits a phone number can have (short local numbers included).
+		 */
+		const PHONE_MIN_DIGITS = 5;
+
+		/**
 		 * Hook in.
 		 *
 		 * @return void
@@ -190,7 +195,11 @@ if ( ! class_exists( 'Uich_Agent_Inbox' ) ) {
 		 */
 		private static function run_locked( array $args ) {
 			$email = isset( $args['email'] ) ? sanitize_email( $args['email'] ) : '';
-			$phone = isset( $args['phone'] ) ? substr( preg_replace( '/[^\d+()\-\s]/', '', $args['phone'] ), 0, 40 ) : '';
+			$phone = isset( $args['phone'] ) ? trim( preg_replace( '/\s+/', ' ', substr( preg_replace( '/[^\d+()\-\s]/', '', (string) $args['phone'] ), 0, 40 ) ) ) : '';
+			// A phone number has digits: "call me please" cleans down to spaces.
+			if ( isset( $args['phone'] ) && '' !== trim( (string) $args['phone'] ) && preg_match_all( '/\d/', $phone ) < self::PHONE_MIN_DIGITS ) {
+				return new WP_Error( 'uich_agent_bad_args', '"phone" is not a phone number. Give the digits, e.g. +1 555 123 4567.' );
+			}
 			if ( '' === $email && '' === $phone ) {
 				return new WP_Error( 'uich_agent_bad_args', 'Give an email address or a phone number so the business can reply.' );
 			}
@@ -198,8 +207,8 @@ if ( ! class_exists( 'Uich_Agent_Inbox' ) ) {
 				return new WP_Error( 'uich_agent_bad_args', '"email" is not a valid email address.' );
 			}
 			$date = isset( $args['date'] ) ? (string) $args['date'] : '';
-			if ( '' !== $date && ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) || $date < wp_date( 'Y-m-d' ) ) ) {
-				return new WP_Error( 'uich_agent_bad_args', '"date" must be today or later, as YYYY-MM-DD.' );
+			if ( '' !== $date && ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $date, $ymd ) || ! checkdate( (int) $ymd[2], (int) $ymd[3], (int) $ymd[1] ) || $date < wp_date( 'Y-m-d' ) ) ) {
+				return new WP_Error( 'uich_agent_bad_args', '"date" must be a real date, today or later, as YYYY-MM-DD.' );
 			}
 			$time = isset( $args['time'] ) ? (string) $args['time'] : '';
 			if ( '' !== $time && ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $time ) ) {
@@ -257,7 +266,9 @@ if ( ! class_exists( 'Uich_Agent_Inbox' ) ) {
 				array(
 					'post_type'   => self::TYPE,
 					'post_status' => 'private',
-					'post_title'  => ucfirst( $fields['kind'] ) . ': ' . $fields['name'],
+					// wp_insert_post() and update_post_meta() unslash what they get:
+					// slash it, or "C:\svc" is saved as "C:svc".
+					'post_title'  => wp_slash( ucfirst( $fields['kind'] ) . ': ' . $fields['name'] ),
 					'post_author' => 0,
 				),
 				true
@@ -266,7 +277,7 @@ if ( ! class_exists( 'Uich_Agent_Inbox' ) ) {
 				return new WP_Error( 'uich_agent_inbox', 'The request could not be saved. Please contact the business directly.' );
 			}
 			foreach ( $fields as $key => $value ) {
-				update_post_meta( $id, '_' . $key, $value );
+				update_post_meta( $id, '_' . $key, wp_slash( $value ) );
 			}
 			update_post_meta( $id, '_status', 'pending' );
 			update_post_meta( $id, '_client', $client );
@@ -302,7 +313,10 @@ if ( ! class_exists( 'Uich_Agent_Inbox' ) ) {
 			$lines   = array( 'A visitor\'s AI assistant sent this request through your site\'s Agent Ready inbox. It is not confirmed until you reply.', '' );
 			foreach ( $fields as $key => $value ) {
 				if ( '' !== (string) $value && 0 !== $value ) {
-					$lines[] = ucfirst( $key ) . ': ' . str_replace( array( "\r", "\n" ), ' ', (string) $value );
+					// The message keeps its lines (it is only ever in the body).
+					$lines[] = 'message' === $key
+						? ucfirst( $key ) . ":\n" . str_replace( array( "\r\n", "\r" ), "\n", (string) $value )
+						: ucfirst( $key ) . ': ' . str_replace( array( "\r", "\n" ), ' ', (string) $value );
 				}
 			}
 			$lines[] = '';

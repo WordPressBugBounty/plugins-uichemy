@@ -2157,6 +2157,11 @@ function uich_format_field_value( $value, $field ) {
 			if ( ! $id ) {
 				return $value;
 			}
+			// A file from a private, draft or scheduled post is returned only to a viewer who may read it.
+			$attachment = get_post( (int) $id );
+			if ( $attachment && ! uich_fields_can_view_referenced_post( $attachment, $field ) ) {
+				return '';
+			}
 			$return = isset( $field['return_format'] ) ? $field['return_format'] : 'array';
 			if ( 'url' === $return ) {
 				$src = wp_get_attachment_image_src( $id, 'full' );
@@ -2176,6 +2181,11 @@ function uich_format_field_value( $value, $field ) {
 			$id = is_array( $value ) ? ( isset( $value['id'] ) ? $value['id'] : ( isset( $value['ID'] ) ? $value['ID'] : 0 ) ) : (int) $value;
 			if ( ! $id ) {
 				return $value;
+			}
+			// A file from a private, draft or scheduled post is returned only to a viewer who may read it.
+			$attachment = get_post( (int) $id );
+			if ( $attachment && ! uich_fields_can_view_referenced_post( $attachment, $field ) ) {
+				return '';
 			}
 			$return = isset( $field['return_format'] ) ? $field['return_format'] : 'array';
 			if ( 'url' === $return ) {
@@ -3090,6 +3100,36 @@ function uich_sanitize_textarea_value( $value ) {
 }
 
 /**
+ * Sanitize a WYSIWYG field value on save.
+ *
+ * WYSIWYG values are run through do_shortcode when displayed. Only a writer who may author
+ * content (edit_posts) gets live shortcodes; for anyone else (a Subscriber's profile, a visitor
+ * filling the registration form) the square brackets are stored as HTML entities, so the text
+ * still reads the same but no shortcode runs when the value is printed.
+ *
+ * @param mixed $value Incoming value.
+ * @return string
+ */
+function uich_sanitize_wysiwyg_value( $value ) {
+	if ( ! is_string( $value ) ) {
+		return '';
+	}
+	$value = wp_kses_post( $value );
+
+	$can_shortcode = current_user_can( 'edit_posts' ) || ( defined( 'WP_CLI' ) && WP_CLI );
+	/**
+	 * Filters whether shortcodes typed into a WYSIWYG field value by the current writer stay live.
+	 *
+	 * @param bool   $can_shortcode Default: the writer can edit posts (or the save runs from WP-CLI).
+	 * @param string $value         Value after HTML sanitizing.
+	 */
+	if ( apply_filters( 'uich/wysiwyg_allow_shortcodes', $can_shortcode, $value ) ) {
+		return $value;
+	}
+	return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $value );
+}
+
+/**
  * Sanitize a group-field meta value written through core (e.g.
  *
  * @param mixed  $value    Incoming value.
@@ -3131,7 +3171,7 @@ function uich_sanitize_registered_field_meta_value( $value, $sanitize, $field = 
 			$e = sanitize_email( (string) $value );
 			return is_email( $e ) ? $e : '';
 		case 'wysiwyg':
-			return wp_kses_post( (string) $value );
+			return uich_sanitize_wysiwyg_value( is_scalar( $value ) ? (string) $value : '' );
 		case 'textarea':
 			return uich_sanitize_textarea_value( $value );
 		case 'number':
@@ -3369,6 +3409,48 @@ function uich_group_meta_object_types( $location_rules ) {
 }
 
 /**
+ * Whether a field group's location rules place it on this object, for a write through core's meta APIs.
+ *
+ * The editor only shows a group where its rules match (for example only on the add-user form, or
+ * only for one role). A REST write must respect the same rules, otherwise a user could fill a field
+ * the site owner meant for someone else, such as a level or status stored on their own account.
+ * A meta write is an editing action, so it is checked as a back-end (editing screen) request.
+ *
+ * @param mixed  $location_rules Group location rules.
+ * @param string $object_type    post | user | term | comment.
+ * @param int    $object_id      Object ID.
+ * @return bool
+ */
+function uich_fields_group_applies_to_object( $location_rules, $object_type, $object_id ) {
+	if ( empty( $location_rules ) || ! is_array( $location_rules ) ) {
+		$applies = true; // No rules: the group falls back to posts and has nothing narrower to enforce.
+	} elseif ( ! class_exists( 'Uich_Fields_Field_Groups_Location' ) || ! function_exists( 'uich_build_context_for_object' ) ) {
+		$applies = false;
+	} else {
+		$context = uich_build_context_for_object( $object_type, $object_id );
+
+		$current_user = array();
+		if ( is_user_logged_in() ) {
+			$current_user[] = 'logged_in';
+		}
+		$current_user[]          = 'viewing_back';
+		$context['current_user'] = $current_user;
+
+		$applies = Uich_Fields_Field_Groups_Location::match( $location_rules, $context );
+	}
+
+	/**
+	 * Filters whether a field group applies to an object for a write through core's meta APIs.
+	 *
+	 * @param bool   $applies        Whether the group's location rules match the object.
+	 * @param mixed  $location_rules Group location rules.
+	 * @param string $object_type    post | user | term | comment.
+	 * @param int    $object_id      Object ID.
+	 */
+	return (bool) apply_filters( 'uich/field_meta_write_location_match', $applies, $location_rules, $object_type, (int) $object_id );
+}
+
+/**
  * Register every top-level field's value meta with core for REST, the block editor and Block Bindings.
  * Done per object type the field's group actually targets.
  *
@@ -3453,6 +3535,7 @@ function uich_register_group_field_meta() {
 				$sanitize     = $cfg['sanitize'];
 				$field_config = $field;
 				$in_rest      = ! empty( $cfg['show_in_rest'] );
+				$group_rules  = isset( $group['location_rules'] ) ? $group['location_rules'] : array();
 				$args         = array(
 					'single'            => true,
 					'type'              => $cfg['type'],
@@ -3463,7 +3546,7 @@ function uich_register_group_field_meta() {
 					'sanitize_callback' => function ( $value ) use ( $sanitize, $field_config ) {
 						return uich_sanitize_registered_field_meta_value( $value, $sanitize, $field_config );
 					},
-					'auth_callback'     => function ( $allowed, $meta_key, $object_id ) use ( $cap, $in_rest ) {
+					'auth_callback'     => function ( $allowed, $meta_key, $object_id ) use ( $cap, $in_rest, $object_type, $group_rules ) {
 						// Only a REST-exposed field may be written through core's generic meta APIs
 						// (REST, XML-RPC custom fields, the Custom Fields box). The others are
 						// protected `_uichemy_gf_*` keys whose values only this module's own save path
@@ -3472,7 +3555,10 @@ function uich_register_group_field_meta() {
 						if ( ! $in_rest ) {
 							return false;
 						}
-						return current_user_can( $cap, (int) $object_id );
+						if ( ! current_user_can( $cap, (int) $object_id ) ) {
+							return false;
+						}
+						return uich_fields_group_applies_to_object( $group_rules, $object_type, (int) $object_id );
 					},
 				);
 

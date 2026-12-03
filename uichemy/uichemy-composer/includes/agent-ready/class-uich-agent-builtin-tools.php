@@ -180,6 +180,7 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 						'properties' => array(
 							'items' => array(
 								'type'        => 'array',
+								'minItems'    => 1,
 								'maxItems'    => 10,
 								'description' => 'Products and quantities.',
 								'items'       => array(
@@ -259,8 +260,8 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 				'tagline'      => wp_specialchars_decode( get_bloginfo( 'description' ), ENT_QUOTES ),
 				'url'          => home_url( '/' ),
 				'language'     => str_replace( '_', '-', get_locale() ),
-				'agent_guide'  => home_url( '/llms.txt' ),
-				'agent_pages'  => 'Add .md to any page address (e.g. ' . home_url( '/index.md' ) . ' for the home page) or send Accept: text/markdown to read it as Markdown.',
+				'agent_guide'  => Uich_Agent_Urls::llms_on() ? home_url( '/llms.txt' ) : '',
+				'agent_pages'  => Uich_Agent_Urls::md_links_on() ? 'To read a page as Markdown, ' . Uich_Agent_Urls::md_how() . ' (e.g. ' . Uich_Agent_Urls::md_url( home_url( '/' ) ) . ' for the home page) or send Accept: text/markdown.' : ( false !== Uich_Agent_Settings::value( 'agent_pages.enabled', true ) && Uich_Agent_Settings::value( 'agent_pages.accept_negotiation', true ) ? 'Send Accept: text/markdown to read a page as Markdown.' : '' ),
 				'shop'         => class_exists( 'WooCommerce' ),
 				'tools'        => array_keys( Uich_Agent_Tools::enabled() ),
 			);
@@ -289,7 +290,7 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 			if ( ! empty( $args['type'] ) && ! in_array( (string) $args['type'], $types, true ) ) {
 				return new WP_Error( 'uich_agent_bad_args', sprintf( 'Unknown type. Use one of: %s.', implode( ', ', $types ) ) );
 			}
-			$query = new WP_Query(
+			$query = Uich_Agent_Access::paged_query(
 				array(
 					's'                   => $args['query'],
 					'post_type'           => ! empty( $args['type'] ) ? $args['type'] : $types,
@@ -299,11 +300,12 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 					'posts_per_page'      => (int) Uich_Agent_Settings::value( 'mcp.max_results', 20 ),
 					'paged'               => isset( $args['page'] ) ? (int) $args['page'] : 1,
 					'meta_query'          => Uich_Agent_Access::meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- hidden-from-agents flags.
-				)
+				) + self::all_languages_query(),
+				// Same rules as the agent page: noindex, exclusions, hidden, members-only.
+				array( 'Uich_Agent_Access', 'listable' )
 			);
 			$items = array();
-			// Same rules as the agent page: noindex, exclusions, hidden, members-only.
-			foreach ( Uich_Agent_Access::filter_listable( $query->posts ) as $post ) {
+			foreach ( $query['posts'] as $post ) {
 				$url     = get_permalink( $post );
 				$items[] = array(
 					'title'     => get_the_title( $post ),
@@ -313,11 +315,15 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 					'excerpt'   => Uich_Agent_Access::public_text( $post, 30, true ),
 					'date'      => gmdate( 'c', strtotime( $post->post_date_gmt . ' UTC' ) ),
 				);
+				$lang = self::post_language( $post->ID );
+				if ( '' !== $lang ) {
+					$items[ count( $items ) - 1 ]['language'] = $lang;
+				}
 			}
 			return array(
 				'items' => $items,
-				'total' => (int) $query->found_posts,
-				'pages' => (int) $query->max_num_pages,
+				'total' => $query['total'],
+				'pages' => $query['pages'],
 			);
 		}
 
@@ -330,6 +336,12 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 		public static function get_page( array $args ) {
 			$url = trim( $args['url'] );
 			if ( '/' === $url[0] ) {
+				// A path copied from a page link already carries the home folder
+				// ("/blog/menu/" on a site in /blog/); home_url() would add it twice.
+				$home = Uich_Agent_Urls::home_path();
+				if ( '/' !== $home && 0 === strpos( $url . '/', $home ) ) {
+					$url = '/' . substr( $url, strlen( $home ) );
+				}
 				$url = home_url( $url );
 			}
 			if ( wp_parse_url( $url, PHP_URL_HOST ) !== wp_parse_url( home_url(), PHP_URL_HOST ) ) {
@@ -384,6 +396,9 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 				}
 			}
 			if ( ! $items ) {
+				$items = self::plugin_languages();
+			}
+			if ( ! $items ) {
 				$items[] = array(
 					'code' => str_replace( '_', '-', get_locale() ),
 					'name' => self::language_name( get_locale() ),
@@ -391,6 +406,77 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 				);
 			}
 			return array( 'items' => $items );
+		}
+
+		/**
+		 * Languages from Polylang or WPML (through UiChemy's language layer).
+		 *
+		 * @return array[] { code, name, url }
+		 */
+		private static function plugin_languages() {
+			if ( ! class_exists( 'UiChemy_I18n' ) ) {
+				return array();
+			}
+			$items = array();
+			switch ( UiChemy_I18n::engine() ) {
+				case 'polylang':
+					$slugs   = (array) pll_languages_list( array( 'fields' => 'slug' ) );
+					$names   = (array) pll_languages_list( array( 'fields' => 'name' ) );
+					$locales = (array) pll_languages_list( array( 'fields' => 'locale' ) );
+					foreach ( array_values( $slugs ) as $i => $slug ) {
+						$locale  = isset( $locales[ $i ] ) ? (string) $locales[ $i ] : (string) $slug;
+						$url     = function_exists( 'pll_home_url' ) ? (string) pll_home_url( $slug ) : '';
+						$items[] = array(
+							'code' => str_replace( '_', '-', $locale ),
+							'name' => isset( $names[ $i ] ) && '' !== (string) $names[ $i ] ? (string) $names[ $i ] : self::language_name( $locale ),
+							'url'  => '' !== $url ? $url : home_url( '/' ),
+						);
+					}
+					break;
+				case 'wpml':
+					$list = apply_filters( 'wpml_active_languages', null, array( 'skip_missing' => 0 ) );
+					foreach ( is_array( $list ) ? $list : array() as $code => $lang ) {
+						$locale  = is_array( $lang ) && ! empty( $lang['default_locale'] ) ? (string) $lang['default_locale'] : (string) $code;
+						$items[] = array(
+							'code' => str_replace( '_', '-', $locale ),
+							'name' => is_array( $lang ) && ! empty( $lang['native_name'] ) ? (string) $lang['native_name'] : self::language_name( $locale ),
+							'url'  => is_array( $lang ) && ! empty( $lang['url'] ) ? (string) $lang['url'] : home_url( '/' ),
+						);
+					}
+					break;
+			}
+			return $items;
+		}
+
+		/**
+		 * Query args that search every language, not only the current one.
+		 * Polylang reads an empty "lang" as all languages.
+		 *
+		 * @return array
+		 */
+		private static function all_languages_query() {
+			return class_exists( 'UiChemy_I18n' ) && 'polylang' === UiChemy_I18n::engine() ? array( 'lang' => '' ) : array();
+		}
+
+		/**
+		 * A post's language code, or '' when no language plugin is active.
+		 *
+		 * @param int $post_id Post ID.
+		 * @return string
+		 */
+		private static function post_language( $post_id ) {
+			if ( ! class_exists( 'UiChemy_I18n' ) ) {
+				return '';
+			}
+			switch ( UiChemy_I18n::engine() ) {
+				case 'polylang':
+					$lang = function_exists( 'pll_get_post_language' ) ? pll_get_post_language( $post_id ) : '';
+					return is_string( $lang ) ? $lang : '';
+				case 'wpml':
+					$info = apply_filters( 'wpml_post_language_details', null, $post_id );
+					return is_array( $info ) && ! empty( $info['language_code'] ) ? (string) $info['language_code'] : '';
+			}
+			return '';
 		}
 
 		/**
@@ -440,9 +526,9 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 					'value' => 'instock',
 				);
 			}
-			$q     = new WP_Query( $query );
+			$q     = Uich_Agent_Access::paged_query( $query, array( 'Uich_Agent_Access', 'visible' ) );
 			$items = array();
-			foreach ( Uich_Agent_Access::filter( $q->posts ) as $post ) {
+			foreach ( $q['posts'] as $post ) {
 				$product = wc_get_product( $post );
 				if ( $product ) {
 					$items[] = self::product_summary( $product );
@@ -450,8 +536,8 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 			}
 			return array(
 				'items'    => $items,
-				'total'    => (int) $q->found_posts,
-				'pages'    => (int) $q->max_num_pages,
+				'total'    => $q['total'],
+				'pages'    => $q['pages'],
 				'currency' => get_woocommerce_currency(),
 			);
 		}
@@ -509,7 +595,21 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 		public static function checkout_link( array $args ) {
 			$parts = array();
 			$lines = array();
+			if ( empty( $args['items'] ) || ! is_array( $args['items'] ) ) {
+				return new WP_Error( 'uich_agent_bad_args', 'Send at least one product in "items".' );
+			}
+			// The same product twice is one cart line: add the quantities up.
+			$wanted = array();
 			foreach ( $args['items'] as $item ) {
+				$pid            = (int) $item['product_id'];
+				$qty            = isset( $item['quantity'] ) ? max( 1, (int) $item['quantity'] ) : 1;
+				$wanted[ $pid ] = min( 20, ( isset( $wanted[ $pid ] ) ? $wanted[ $pid ] : 0 ) + $qty );
+			}
+			foreach ( $wanted as $pid => $qty ) {
+				$item = array(
+					'product_id' => $pid,
+					'quantity'   => $qty,
+				);
 				$product = wc_get_product( (int) $item['product_id'] );
 				if ( ! $product || ! self::visible( $product ) || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
 					return new WP_Error( 'uich_agent_bad_args', sprintf( 'Product %d cannot be bought right now.', (int) $item['product_id'] ) );
@@ -517,7 +617,15 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 				if ( $product->is_type( 'variable' ) ) {
 					return new WP_Error( 'uich_agent_bad_args', sprintf( 'Product %d has options; pick a variation ID from get_product.', $product->get_id() ) );
 				}
-				$qty     = isset( $item['quantity'] ) ? max( 1, min( 20, (int) $item['quantity'] ) ) : 1;
+				if ( $product->is_sold_individually() && $qty > 1 ) {
+					return new WP_Error( 'uich_agent_bad_args', sprintf( 'Product %d can only be bought one at a time.', $product->get_id() ) );
+				}
+				if ( $product->managing_stock() && ! $product->backorders_allowed() ) {
+					$stock = (int) $product->get_stock_quantity();
+					if ( $qty > $stock ) {
+						return new WP_Error( 'uich_agent_bad_args', sprintf( 'Only %1$d of product %2$d are in stock.', max( 0, $stock ), $product->get_id() ) );
+					}
+				}
 				$parts[] = $product->get_id() . ':' . $qty;
 				$lines[] = array(
 					'product_id' => $product->get_id(),

@@ -512,18 +512,37 @@ if ( ! class_exists( 'Uich_ND_Installer' ) ) {
 
 			$file = Uich_ND_Settings::find_uichemy_pro_file();
 
+			// Writing plugin files and activating plugins are their own permissions,
+			// whoever calls this. Core already refuses install and update when file
+			// changes are switched off or on a multisite sub-site.
+			$denied = new WP_Error(
+				'uichemy_pro_forbidden',
+				__( 'You do not have permission to install or activate plugins on this site.', 'uichemy' ),
+				array( 'status' => 403 )
+			);
+
 			// Already installed → update it if it's behind, else activate it (or report
 			// that it already is).
 			if ( $file ) {
 				$detect = Uich_ND_Settings::detect_uichemy_pro();
 				if ( ! empty( $detect['update_available'] ) ) {
+					if ( ! current_user_can( 'update_plugins' ) || ! current_user_can( 'activate_plugins' ) ) {
+						return $denied;
+					}
 					return self::update_uichemy_pro( $file );
 				}
 
 				if ( is_plugin_active( $file ) ) {
 					return self::uichemy_pro_payload( 'already_active', __( 'UiChemy Pro is already active.', 'uichemy' ) );
 				}
+				if ( ! current_user_can( 'activate_plugins' ) ) {
+					return $denied;
+				}
 				return self::activate_uichemy_pro_file( $file, 'activated', __( 'UiChemy Pro activated.', 'uichemy' ) );
+			}
+
+			if ( ! current_user_can( 'install_plugins' ) || ! current_user_can( 'activate_plugins' ) ) {
+				return $denied;
 			}
 
 			// Not installed → fetch the package and install it.

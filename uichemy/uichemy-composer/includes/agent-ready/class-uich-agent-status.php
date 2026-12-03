@@ -65,7 +65,7 @@ if ( ! class_exists( 'Uich_Agent_Status' ) ) {
 				),
 				'detected'  => array(
 					'woocommerce'  => class_exists( 'WooCommerce' ),
-					'multilingual' => class_exists( 'Uich_L10n_Links' ),
+					'multilingual' => class_exists( 'Uich_L10n_Links' ) || ( class_exists( 'UiChemy_I18n' ) && UiChemy_I18n::is_active() ),
 					'page_cache'   => class_exists( 'UiChemy_Cache_Engine' ),
 					'seo_module'   => class_exists( 'Uich_SEO' ),
 				),

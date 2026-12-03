@@ -62,6 +62,53 @@ if ( ! class_exists( 'Uich_CB_Revisions' ) ) {
 			// Before core puts the revision's meta back: the document it replaces is
 			// the code policy's baseline, exactly as for a save.
 			add_action( 'wp_restore_post_revision', array( __CLASS__, 'before_restore' ), 5, 1 );
+
+			// Builder state on a revision or autosave row is written only by this
+			// class (write_meta(), through the code policy) or copied by core from
+			// the parent post. Anything else (core's autosave routes pass request
+			// meta straight through) is refused.
+			add_filter( 'add_post_metadata', array( __CLASS__, 'guard_revision_meta' ), 10, 4 );
+			add_filter( 'update_post_metadata', array( __CLASS__, 'guard_revision_meta' ), 10, 4 );
+		}
+
+		/**
+		 * Set while write_meta() stores builder state on a revision row.
+		 *
+		 * @var bool
+		 */
+		private static $writing = false;
+
+		/**
+		 * Refuse builder meta on a revision row unless this class writes it or it
+		 * is the parent post's own value (core copying it into a new revision).
+		 *
+		 * @param null|bool $check      Short-circuit value from earlier filters.
+		 * @param int       $object_id  Post ID.
+		 * @param string    $meta_key   Meta key.
+		 * @param mixed     $meta_value Value about to be stored (unslashed).
+		 * @return null|bool Null to let the write happen, false to refuse it.
+		 */
+		public static function guard_revision_meta( $check, $object_id, $meta_key, $meta_value ) {
+			if ( null !== $check || self::$writing || ! in_array( (string) $meta_key, Uich_CB_Content::meta_keys(), true ) ) {
+				return $check;
+			}
+
+			$revision = get_post( (int) $object_id );
+			if ( ! $revision instanceof WP_Post || 'revision' !== $revision->post_type ) {
+				return $check;
+			}
+
+			$parent_values = $revision->post_parent ? get_post_meta( (int) $revision->post_parent, (string) $meta_key, false ) : array();
+			foreach ( (array) $parent_values as $parent_value ) {
+				$same = ( is_scalar( $meta_value ) && is_scalar( $parent_value ) )
+					? (string) $meta_value === (string) $parent_value
+					: maybe_serialize( $meta_value ) === maybe_serialize( $parent_value );
+				if ( $same ) {
+					return $check;
+				}
+			}
+
+			return false;
 		}
 
 		/**
@@ -294,10 +341,17 @@ if ( ! class_exists( 'Uich_CB_Revisions' ) ) {
 				$document['settings'] = $settings;
 			}
 
-			Uich_CB_Content::write_to( $target_id, Uich_CB_Content::prepare_for_storage( (int) $post_id, $document ) );
+			$prepared = Uich_CB_Content::prepare_for_storage( (int) $post_id, $document );
 
-			update_metadata( 'post', $target_id, Uich_CB_Content::META_VERSION, Uich_CB_Content::SCHEMA_VERSION );
-			update_metadata( 'post', $target_id, Uich_CB_Content::META_ENABLED, '1' );
+			self::$writing = true;
+			try {
+				Uich_CB_Content::write_to( $target_id, $prepared );
+
+				update_metadata( 'post', $target_id, Uich_CB_Content::META_VERSION, Uich_CB_Content::SCHEMA_VERSION );
+				update_metadata( 'post', $target_id, Uich_CB_Content::META_ENABLED, '1' );
+			} finally {
+				self::$writing = false;
+			}
 		}
 
 		/* ─────────────────────────────────────────────────────────────────
@@ -574,7 +628,22 @@ if ( ! class_exists( 'Uich_CB_Revisions' ) ) {
 				return;
 			}
 
-			self::apply_policy_to_restored( $post_id, $before );
+			// A revision from before the page was opened in the builder (the
+			// block editor page it was imported from) has no builder document:
+			// core has just restored its post_content and removed the builder
+			// meta. Rebuilding from the now empty document would wipe that
+			// content, so the page goes back to the editor it came from.
+			$restored_doc = Uich_CB_Content::get_cb_content( $post_id );
+			$restored_html = isset( $restored_doc['content']['html'] ) ? trim( (string) $restored_doc['content']['html'] ) : '';
+			if ( ! Uich_CB_Content::is_enabled( $post_id ) && 0 === Uich_CB_Content::get_version( $post_id ) && '' === $restored_html ) {
+				delete_post_meta( $post_id, Uich_CB_WPContent::META_MIRROR_HASH );
+				clean_post_cache( $post_id );
+				/** Documented in Uich_CB_WPContent::flush_caches(). */
+				do_action( 'uich_cb/flush_caches', $post_id );
+				return;
+			}
+
+			self::apply_policy_to_restored( $post_id, $before, (int) $revision_id );
 
 			Uich_CB_WPContent::regenerate( $post_id );
 
@@ -607,25 +676,40 @@ if ( ! class_exists( 'Uich_CB_Revisions' ) ) {
 		}
 
 		/**
-		 * Hold restored content to the code policy of the user restoring it.
+		 * Hold restored content to the code policy of the user restoring it and
+		 * of the user who wrote the revision.
 		 *
 		 * A restore stores a document as surely as a save does, so it gets the same
 		 * rule (Uich_CB_Code_Policy::apply()) with the document it replaced as the
 		 * baseline: what is unchanged stays, what the revision brings back is kept
-		 * only as far as this user could have saved it. A user who may author code
-		 * restores exactly as before. Covers revisions stored before the policy.
+		 * only as far as both the restorer and the revision's author could have
+		 * saved it. Code is restored as is only when both may author code. Covers
+		 * revisions and autosaves stored before the policy.
 		 *
-		 * @param int        $post_id Post restored onto.
-		 * @param array|null $before  Document before the restore (before_restore()).
+		 * @param int        $post_id     Post restored onto.
+		 * @param array|null $before      Document before the restore (before_restore()).
+		 * @param int        $revision_id Revision it was restored from.
 		 * @return void
 		 */
-		private static function apply_policy_to_restored( $post_id, $before ) {
-			if ( ! is_array( $before ) || Uich_CB_Code_Policy::can_author_code() ) {
+		private static function apply_policy_to_restored( $post_id, $before, $revision_id = 0 ) {
+			if ( ! is_array( $before ) ) {
+				return;
+			}
+
+			$revision        = $revision_id ? get_post( (int) $revision_id ) : null;
+			$revision_author = $revision instanceof WP_Post ? (int) $revision->post_author : 0;
+			$author_can_code = $revision_author > 0 && user_can( $revision_author, 'unfiltered_html' );
+			$can_code        = Uich_CB_Code_Policy::can_author_code() && $author_can_code;
+
+			// A Content Only role still goes through the policy below, which keeps the
+			// stored structure and code, even when it may otherwise publish code.
+			$content_only = class_exists( 'Uich_CB_Policy' ) && Uich_CB_Policy::content_only();
+			if ( $can_code && ! $content_only ) {
 				return;
 			}
 
 			$document = Uich_CB_Content::get_cb_content( $post_id );
-			$content  = Uich_CB_Code_Policy::apply( $document['content'], $before['content'] );
+			$content  = Uich_CB_Code_Policy::apply( $document['content'], $before['content'], $can_code );
 
 			if ( $content === $document['content'] ) {
 				return;

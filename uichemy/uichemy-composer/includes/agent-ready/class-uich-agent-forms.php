@@ -641,7 +641,7 @@ if ( ! class_exists( 'Uich_Agent_Forms' ) ) {
 				}
 			}
 			if ( ! isset( $forms[ $key ] ) ) {
-				return new WP_Error( 'uich_agent_form', 'No form with that key on the page. Run scan-forms first.' );
+				return new WP_Error( 'uich_agent_form', 'No form with that key on the page. Check the page ID and form key against the forms list.' );
 			}
 			$tool = isset( $params['tool'] ) ? (string) $params['tool'] : '';
 			if ( ! preg_match( '/^[a-z][a-z0-9_]{2,47}$/', $tool ) ) {

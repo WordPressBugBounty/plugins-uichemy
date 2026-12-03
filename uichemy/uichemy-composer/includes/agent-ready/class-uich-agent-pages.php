@@ -86,6 +86,15 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			}
 			add_action( 'update_option_blogname', array( __CLASS__, 'bump' ) );
 			add_action( 'update_option_blogdescription', array( __CLASS__, 'bump' ) );
+			// Addresses and the home page change every file's links: start afresh.
+			foreach ( array( 'permalink_structure_changed', 'update_option_show_on_front', 'update_option_page_on_front', 'update_option_page_for_posts', 'update_option_blog_public' ) as $hook ) {
+				add_action( $hook, array( __CLASS__, 'bump' ) );
+			}
+			// Approved comments show on the page, so they are part of its agent file.
+			add_action( 'wp_insert_comment', array( __CLASS__, 'on_comment_edit' ), 10, 2 );
+			add_action( 'transition_comment_status', array( __CLASS__, 'on_comment_status' ), 10, 2 );
+			add_action( 'edit_comment', array( __CLASS__, 'on_comment_edit' ), 10, 2 );
+			add_action( 'deleted_comment', array( __CLASS__, 'on_comment_edit' ), 10, 2 );
 			add_action( 'uichemy_agent_ready_cache_cleanup', array( __CLASS__, 'cleanup' ) );
 			add_action( 'uichemy_agent_ready_warm', array( __CLASS__, 'warm' ) );
 			if ( ! wp_next_scheduled( 'uichemy_agent_ready_cache_cleanup' ) ) {
@@ -125,7 +134,8 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 					}
 					$path = (string) wp_parse_url( (string) get_permalink( $post ), PHP_URL_PATH );
 				}
-				if ( $settings['md_urls'] ) {
+				// Plain permalinks have no .md address: serve the page here.
+				if ( $settings['md_urls'] && ! Uich_Agent_Urls::plain_permalinks() ) {
 					wp_safe_redirect( home_url( ltrim( substr( Uich_Agent_Urls::md_path( $path ), strlen( Uich_Agent_Urls::home_path() ) ), '/' ) ), 301 );
 					exit;
 				}
@@ -185,6 +195,30 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			$uri   = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- rebuilt from the parsed path.
 			$query = (string) wp_parse_url( $uri, PHP_URL_QUERY );
 			$_SERVER['REQUEST_URI'] = $page . ( '' === $query ? '' : '?' . $query );
+			// "/index.php/%postname%/" permalinks: WordPress routes by PATH_INFO
+			// (still "/slug.md") when the server sets it, so it must change too.
+			if ( ! empty( $_SERVER['PATH_INFO'] ) ) {
+				$at = strpos( $page, '/index.php/' );
+				if ( false !== $at ) {
+					$_SERVER['PATH_INFO'] = substr( $page, $at + strlen( '/index.php' ) );
+				}
+			}
+		}
+
+		/**
+		 * The address of the page being served. On plain permalinks the query
+		 * names the page (?page_id=5), so it is kept, without the view parameter.
+		 *
+		 * @return string
+		 */
+		private static function page_url() {
+			$url = home_url( '/' . ltrim( substr( self::$page_path, strlen( Uich_Agent_Urls::home_path() ) ), '/' ) );
+			if ( ! Uich_Agent_Urls::plain_permalinks() ) {
+				return $url;
+			}
+			$query = array_filter( wp_unslash( $_GET ), 'is_scalar' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only, encoded by http_build_query and escaped where printed.
+			unset( $query[ Uich_Agent_Settings::value( 'agent_pages.param_name', 'view' ) ] );
+			return $query ? $url . '?' . http_build_query( $query, '', '&', PHP_QUERY_RFC3986 ) : $url;
 		}
 
 		/**
@@ -206,7 +240,7 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			// Fast path: a cached file is served before the theme loads. Not while a
 			// membership plugin is active: its rules are checked on every render.
 			$cached = Uich_Agent_Access::membership_active() ? false : self::cache_file( $page );
-			if ( $cached && is_file( $cached ) ) {
+			if ( $cached && self::fresh( $cached ) ) {
 				if ( Uich_Agent_Limiter::allow( 'cached' ) ) {
 					self::send_headers( 200 );
 					readfile( $cached ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- local cache file.
@@ -279,7 +313,7 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			$host = wp_parse_url( home_url(), PHP_URL_HOST );
 			if ( wp_parse_url( $location, PHP_URL_HOST ) && wp_parse_url( $location, PHP_URL_HOST ) !== $host ) {
 				// Never send an agent off-site from an agent URL.
-				return home_url( '/index.md' );
+				return Uich_Agent_Urls::md_url( home_url( '/' ) );
 			}
 			$path = (string) wp_parse_url( $location, PHP_URL_PATH );
 			if ( preg_match( '#\.md$#', $path ) ) {
@@ -322,9 +356,19 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				return 'personal page';
 			}
 
+			// Exclusions are checked against the address asked for and the page's own
+			// address, without regard to case (WordPress finds slugs in any case).
+			$paths = array( strtolower( self::$page_path ) );
+			$own   = self::own_path();
+			if ( '' !== $own ) {
+				$paths[] = strtolower( $own );
+			}
 			foreach ( $s['exclude_patterns'] as $pattern ) {
-				if ( function_exists( 'fnmatch' ) ? fnmatch( $pattern, self::$page_path ) : $pattern === self::$page_path ) {
-					return 'excluded';
+				$pattern = strtolower( (string) $pattern );
+				foreach ( $paths as $candidate ) {
+					if ( function_exists( 'fnmatch' ) ? fnmatch( $pattern, $candidate ) : $pattern === $candidate ) {
+						return 'excluded';
+					}
 				}
 			}
 
@@ -358,13 +402,31 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 		}
 
 		/**
+		 * The path of the queried post's own address, or '' when the request is
+		 * not for a single post.
+		 *
+		 * @return string
+		 */
+		private static function own_path() {
+			if ( ! is_singular() ) {
+				return '';
+			}
+			$link = get_permalink( get_queried_object_id() );
+			if ( ! $link ) {
+				return '';
+			}
+			$path = '/' . ltrim( rawurldecode( (string) wp_parse_url( $link, PHP_URL_PATH ) ), '/' );
+			return (string) preg_replace( '#/+#', '/', $path );
+		}
+
+		/**
 		 * Output-buffer callback: convert the rendered page and cache it.
 		 *
 		 * @param string $html Rendered HTML.
 		 * @return string Markdown.
 		 */
 		public static function finish( $html ) {
-			$page_url = home_url( ltrim( substr( self::$page_path, strlen( Uich_Agent_Urls::home_path() ) ), '/' ) );
+			$page_url = self::page_url();
 			$images   = (bool) Uich_Agent_Settings::value( 'agent_pages.content.image_alt', true );
 			$result   = Uich_Agent_Convert::page( $html, $page_url, array( 'images' => $images ) );
 
@@ -376,6 +438,16 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			$markdown = self::document( $result, $page_url );
 
 			$file = self::cache_file( self::$page_path );
+			// Only a page reached at its own address is cached, so one page can never
+			// be stored under another page's entry. A page with builder visibility
+			// rules may render differently per visitor, so it is never shared either.
+			if ( $file && is_singular() ) {
+				$own = self::own_path();
+				if ( '' === $own || untrailingslashit( $own ) !== untrailingslashit( self::$page_path )
+					|| get_post_meta( get_queried_object_id(), '_uich_cb_visibility', true ) ) {
+					$file = false;
+				}
+			}
 			if ( $file && '' !== trim( $result['markdown'] ) ) {
 				self::write_cache( $file, $markdown );
 			}
@@ -449,7 +521,9 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				$out .= "---\n\n";
 			}
 
-			$out .= '> Site guide for AI agents: ' . home_url( '/llms.txt' ) . "\n\n";
+			if ( Uich_Agent_Urls::llms_on() ) {
+				$out .= '> Site guide for AI agents: ' . home_url( '/llms.txt' ) . "\n\n";
+			}
 
 			$body = $result['markdown'];
 			if ( '' !== $title && ! preg_match( '/^#\s/m', $body ) ) {
@@ -535,7 +609,7 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			}
 			status_header( $status );
 			self::log_read( $status );
-			$page_url = home_url( ltrim( substr( self::$page_path, strlen( Uich_Agent_Urls::home_path() ) ), '/' ) );
+			$page_url = self::page_url();
 			header( 'Content-Type: text/markdown; charset=utf-8' );
 			header( 'Vary: Accept' );
 			header( 'X-Content-Type-Options: nosniff' );
@@ -558,7 +632,7 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				header( 'Vary: Accept', false );
 			}
 			if ( Uich_Agent_Settings::value( 'discovery.link_headers', true ) && Uich_Agent_Settings::value( 'agent_pages.md_urls', true ) ) {
-				header( 'Link: <' . esc_url_raw( Uich_Agent_Urls::md_url( home_url( Uich_Agent_Urls::request_path() ) ) ) . '>; rel="alternate"; type="text/markdown"', false );
+				header( 'Link: <' . esc_url_raw( Uich_Agent_Urls::md_url( Uich_Agent_Urls::request_url() ) ) . '>; rel="alternate"; type="text/markdown"', false );
 			}
 		}
 
@@ -571,7 +645,7 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			if ( ! self::advertise() || ! Uich_Agent_Settings::value( 'discovery.head_links', true ) || ! Uich_Agent_Settings::value( 'agent_pages.md_urls', true ) ) {
 				return;
 			}
-			printf( '<link rel="alternate" type="text/markdown" href="%s" title="%s" />' . "\n", esc_url( Uich_Agent_Urls::md_url( home_url( Uich_Agent_Urls::request_path() ) ) ), esc_attr__( 'This page for AI agents (Markdown)', 'uichemy' ) );
+			printf( '<link rel="alternate" type="text/markdown" href="%s" title="%s" />' . "\n", esc_url( Uich_Agent_Urls::md_url( Uich_Agent_Urls::request_url() ) ), esc_attr__( 'This page for AI agents (Markdown)', 'uichemy' ) );
 		}
 
 		/**
@@ -604,6 +678,29 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				return false;
 			}
 			return self::cache_path( $page );
+		}
+
+		/**
+		 * Whether a cache file exists and is young enough to serve.
+		 *
+		 * Content changes start a new generation at once; the age limit covers what
+		 * no hook reports: site options and time-based dynamic content (dates,
+		 * "open now"), which a page can print through its Twig.
+		 *
+		 * @param string $file Cache file.
+		 * @return bool
+		 */
+		private static function fresh( $file ) {
+			if ( ! is_file( $file ) ) {
+				return false;
+			}
+			/**
+			 * Longest time, in seconds, a saved agent file is served before it is built again.
+			 *
+			 * @param int $ttl Seconds (default one hour).
+			 */
+			$ttl = (int) apply_filters( 'uichemy_agent_ready_cache_ttl', HOUR_IN_SECONDS );
+			return $ttl <= 0 || time() - (int) filemtime( $file ) < $ttl;
 		}
 
 		/**
@@ -642,7 +739,7 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				return false;
 			}
 			$file = self::cache_path( $page );
-			if ( ! $file || ! is_file( $file ) ) {
+			if ( ! $file || ! self::fresh( $file ) ) {
 				return false;
 			}
 			$body = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local cache file.
@@ -681,7 +778,8 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			// Meta hooks fire for every meta write; only these keys change agent files.
 			// The first write of a key fires added_post_meta, removal deleted_post_meta.
 			if ( in_array( current_filter(), array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ), true ) ) {
-				if ( ! in_array( $c, array( self::META_HIDE, self::META_MD, '_uichemy_seo', '_yoast_wpseo_meta-robots-noindex', 'rank_math_robots', '_members_access_role', 'um_content_restriction', '_is_preview', '_visibility' ), true ) ) {
+				// '_uich_cb_visibility' holds the builder's per-page visibility rules.
+				if ( ! in_array( $c, array( self::META_HIDE, self::META_MD, '_uichemy_seo', '_yoast_wpseo_meta-robots-noindex', 'rank_math_robots', '_members_access_role', 'um_content_restriction', '_is_preview', '_visibility', '_uich_cb_visibility' ), true ) && ! self::field_change( (int) $b, (string) $c ) ) {
 					return;
 				}
 				if ( '_uichemy_seo' === $c ) {
@@ -694,6 +792,63 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				return;
 			}
 			self::bump();
+		}
+
+		/**
+		 * Whether a meta write is a custom field a page can show: a field on a public,
+		 * published post that dynamic content (Twig loops, ACF, JetEngine, UiChemy
+		 * fields) may print anywhere on the site. Internal keys and counters that
+		 * change on every visit are ignored, so a busy page does not empty the cache.
+		 *
+		 * @param int    $post_id  Post ID.
+		 * @param string $meta_key Meta key.
+		 * @return bool
+		 */
+		private static function field_change( $post_id, $meta_key ) {
+			$shown = 0 === strpos( $meta_key, '_uichemy_gf_' ) // UiChemy Custom Fields.
+				|| in_array( $meta_key, array( '_price', '_regular_price', '_sale_price', '_stock', '_stock_status', '_sku', '_thumbnail_id' ), true )
+				|| '_' !== substr( $meta_key, 0, 1 ); // ACF, JetEngine and plain custom fields.
+			if ( ! $shown || preg_match( '/(^|_)(views?|visits?|hits?|clicks?|count|counter|last_(viewed|seen|visit|login)|lock|session|cache|transient)(_|$)/i', $meta_key ) ) {
+				return false;
+			}
+			$post = get_post( $post_id );
+			return $post instanceof WP_Post && 'publish' === $post->post_status && is_post_type_viewable( $post->post_type );
+		}
+
+		/**
+		 * A comment was approved, or an approved one was taken down.
+		 *
+		 * @param string $new_status New status.
+		 * @param string $old_status Old status.
+		 * @return void
+		 */
+		public static function on_comment_status( $new_status, $old_status ) {
+			if ( 'approved' === $new_status || 'approved' === $old_status ) {
+				self::bump();
+			}
+		}
+
+		/**
+		 * An approved comment was added, edited or deleted (one held for review
+		 * or marked spam is not on the page, so it changes nothing).
+		 *
+		 * @param int   $comment_id Comment ID.
+		 * @param mixed $comment    Comment data (edit) or object (delete).
+		 * @return void
+		 */
+		public static function on_comment_edit( $comment_id, $comment = null ) {
+			$approved = null;
+			if ( $comment instanceof WP_Comment ) {
+				$approved = $comment->comment_approved;
+			} elseif ( is_array( $comment ) && isset( $comment['comment_approved'] ) ) {
+				$approved = $comment['comment_approved'];
+			} else {
+				$found    = get_comment( $comment_id );
+				$approved = $found ? $found->comment_approved : null;
+			}
+			if ( '1' === (string) $approved || 'approve' === (string) $approved ) {
+				self::bump();
+			}
 		}
 
 		/**

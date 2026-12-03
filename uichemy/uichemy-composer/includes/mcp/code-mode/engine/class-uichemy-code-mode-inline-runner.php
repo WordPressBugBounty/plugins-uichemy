@@ -31,8 +31,8 @@ if ( ! class_exists( 'UiChemy_Code_Mode_Inline_Runner' ) ) {
 	 */
 	class UiChemy_Code_Mode_Inline_Runner {
 
-		/** Longest script accepted, in bytes. */
-		const MAX_CODE = 102400;
+		/** Longest script accepted, in bytes: room for a whole page's code sent as data (dense code is capped by MAX_TOKENS). */
+		const MAX_CODE = 5242880;
 
 		/**
 		 * Most tokens of code (strings count as one) a script may have. The
@@ -89,7 +89,7 @@ if ( ! class_exists( 'UiChemy_Code_Mode_Inline_Runner' ) ) {
 			self::$script = $code;
 
 			if ( strlen( $code ) > self::MAX_CODE ) {
-				return self::error( 'limit', sprintf( 'The script is longer than %d KB. Split it into smaller scripts.', self::MAX_CODE / 1024 ), 0, $usage );
+				return self::error( 'limit', sprintf( 'The script is longer than %d MB. Split it into smaller scripts.', self::MAX_CODE / 1048576 ), 0, $usage );
 			}
 
 			$binder = new UiChemy_Code_Mode_Binder( $modules );

@@ -261,6 +261,10 @@ if ( ! class_exists( 'UiChemy_Frontend_REST' ) ) {
 			if ( is_wp_error( $guard ) ) {
 				return $guard;
 			}
+			// A Content Only role may change text and images, never add a section.
+			if ( self::content_only() ) {
+				return self::content_only_error();
+			}
 			if ( '' === trim( $html ) && '' === trim( $css ) ) {
 				return new WP_Error( 'uichemy_empty_code', __( 'At least html or css must be provided.', 'uichemy' ), array( 'status' => 400 ) );
 			}
@@ -458,6 +462,37 @@ if ( ! class_exists( 'UiChemy_Frontend_REST' ) ) {
 				return $target;
 			}
 
+			// A Content Only role may change the section's text and images only:
+			// the markup must keep its stored structure, and CSS and JS stay as stored.
+			if ( self::content_only() ) {
+				$stored_html = isset( $target['html'] ) ? (string) $target['html'] : '';
+				$stored_css  = isset( $target['css'] ) ? (string) $target['css'] : '';
+				$stored_js   = isset( $target['js'] ) ? (string) $target['js'] : '';
+
+				if ( ( '' !== trim( $css ) && trim( $css ) !== trim( $stored_css ) )
+					|| ( '' !== trim( $js ) && trim( $js ) !== trim( $stored_js ) ) ) {
+					return self::content_only_error();
+				}
+				if ( '' !== trim( $html ) && trim( $html ) !== trim( $stored_html ) ) {
+					$same = class_exists( 'Uich_CB_Code_Policy' ) && method_exists( 'Uich_CB_Code_Policy', 'same_structure' )
+						&& Uich_CB_Code_Policy::same_structure( $html, $stored_html );
+					if ( ! $same ) {
+						return self::content_only_error();
+					}
+				}
+				$css = '';
+				$js  = '';
+				if ( '' === trim( $html ) ) {
+					return rest_ensure_response(
+						array(
+							'post_id'        => $post_id,
+							'widget_id'      => isset( $target['widget_id'] ) ? (string) $target['widget_id'] : '',
+							'updated_fields' => array(),
+						)
+					);
+				}
+			}
+
 			$result = UiChemy_Composer_Manager::mcp_sync_generated_code_to_widget(
 				$post_id,
 				array(
@@ -477,6 +512,28 @@ if ( ! class_exists( 'UiChemy_Frontend_REST' ) ) {
 			}
 
 			return rest_ensure_response( $result );
+		}
+
+		/**
+		 * Whether the current user is limited to text and image edits by the Role Manager.
+		 *
+		 * @return bool
+		 */
+		private static function content_only() {
+			return class_exists( 'UiChemy_Roles' ) && UiChemy_Roles::is_content_only();
+		}
+
+		/**
+		 * The refusal for a design, structure or code change by a Content Only role.
+		 *
+		 * @return WP_Error
+		 */
+		private static function content_only_error() {
+			return new WP_Error(
+				'uichemy_content_only',
+				__( 'Your role can change text and images only, not the layout, styles or code.', 'uichemy' ),
+				array( 'status' => 403 )
+			);
 		}
 
 		/**

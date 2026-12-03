@@ -195,16 +195,16 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 		 * @return array
 		 */
 		public static function api_catalog() {
-			$set = array(
-				'anchor'      => home_url( '/' ),
-				'service-doc' => array(
+			$set = array( 'anchor' => home_url( '/' ) );
+			if ( Uich_Agent_Urls::llms_on() ) {
+				$set['service-doc'] = array(
 					array(
 						'href'  => home_url( '/llms.txt' ),
 						'type'  => 'text/plain',
 						'title' => 'Guide for AI agents (llms.txt)',
 					),
-				),
-			);
+				);
+			}
 			if ( Uich_Agent_MCP::public_server() ) {
 				$set['service-desc'] = array(
 					array(
@@ -235,20 +235,21 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 		 */
 		public static function ai_catalog() {
 			$name  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-			$items = array(
-				array(
+			$items = array();
+			if ( Uich_Agent_Urls::llms_on() ) {
+				$items[] = array(
 					'type'        => 'llms-txt',
 					'name'        => 'Guide for AI agents',
 					'url'         => home_url( '/llms.txt' ),
 					'description' => 'What this site offers and how agents can use it.',
-				),
-			);
-			if ( Uich_Agent_Settings::value( 'agent_pages.md_urls', true ) ) {
+				);
+			}
+			if ( Uich_Agent_Urls::md_links_on() ) {
 				$items[] = array(
 					'type'        => 'markdown',
 					'name'        => 'Agent pages',
-					'url'         => home_url( '/index.md' ),
-					'description' => 'Every public page as Markdown: add .md to any page address.',
+					'url'         => Uich_Agent_Urls::md_url( home_url( '/' ) ),
+					'description' => 'Every public page as Markdown: ' . Uich_Agent_Urls::md_how() . '.',
 				);
 			}
 			if ( Uich_Agent_MCP::public_server() ) {
@@ -366,10 +367,12 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 				'',
 				'# Using ' . $site,
 				'',
-				'- Start with the guide: ' . home_url( '/llms.txt' ),
 			);
-			if ( Uich_Agent_Settings::value( 'agent_pages.md_urls', true ) ) {
-				$lines[] = '- Read any page as Markdown: add .md to its address, starting with ' . home_url( '/index.md' );
+			if ( Uich_Agent_Urls::llms_on() ) {
+				$lines[] = '- Start with the guide: ' . home_url( '/llms.txt' );
+			}
+			if ( Uich_Agent_Urls::md_links_on() ) {
+				$lines[] = '- Read any page as Markdown: ' . Uich_Agent_Urls::md_how() . ', starting with ' . Uich_Agent_Urls::md_url( home_url( '/' ) );
 			}
 			if ( Uich_Agent_MCP::public_server() ) {
 				$lines[] = '- Call tools on the site MCP server (no login, Streamable HTTP): ' . Uich_Agent_MCP::url();
@@ -380,7 +383,8 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 				$lines[] = '- An AI that runs in the visitor\'s browser finds this site\'s tools on every page (WebMCP). The guide above lists them.';
 			}
 			$lines[] = '';
-			$lines[] = 'Only published, public pages are available. Do not guess addresses: use llms.txt' . ( Uich_Agent_MCP::public_server() ? ' or search_site' : '' ) . '.';
+			$find    = array_filter( array( Uich_Agent_Urls::llms_on() ? 'llms.txt' : '', Uich_Agent_MCP::public_server() ? 'search_site' : '' ) );
+			$lines[] = 'Only published, public pages are available.' . ( $find ? ' Do not guess addresses: use ' . implode( ' or ', $find ) . '.' : '' );
 			return implode( "\n", $lines ) . "\n";
 		}
 
@@ -400,7 +404,9 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 			$block = "\n# Agent Ready (UiChemy)\n";
 			$block .= "User-agent: *\n";
 			$block .= 'Content-Signal: search=' . ( $cs['search'] ? 'yes' : 'no' ) . ', ai-input=' . ( $cs['ai_input'] ? 'yes' : 'no' ) . ', ai-train=' . ( $cs['ai_train'] ? 'yes' : 'no' ) . "\n";
-			$block .= 'LLMs-Txt: ' . home_url( '/llms.txt' ) . "\n";
+			if ( Uich_Agent_Urls::llms_on() ) {
+				$block .= 'LLMs-Txt: ' . home_url( '/llms.txt' ) . "\n";
+			}
 
 			$blocked = array();
 			foreach ( self::bots() as $group ) {
@@ -431,7 +437,9 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 			if ( headers_sent() || ! Uich_Agent_Settings::value( 'discovery.link_headers', true ) || ( class_exists( 'Uich_Agent_Pages' ) && Uich_Agent_Pages::is_agent_request() ) ) {
 				return;
 			}
-			header( 'Link: <' . esc_url_raw( home_url( '/llms.txt' ) ) . '>; rel="describedby"; type="text/plain"', false );
+			if ( Uich_Agent_Urls::llms_on() ) {
+				header( 'Link: <' . esc_url_raw( home_url( '/llms.txt' ) ) . '>; rel="describedby"; type="text/plain"', false );
+			}
 			if ( Uich_Agent_Settings::value( 'discovery.api_catalog', true ) ) {
 				header( 'Link: <' . esc_url_raw( home_url( '/.well-known/api-catalog' ) ) . '>; rel="api-catalog"', false );
 			}
@@ -456,7 +464,7 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 				$atts,
 				'uichemy_agent_switch'
 			);
-			$here  = home_url( Uich_Agent_Urls::request_path() );
+			$here  = Uich_Agent_Urls::request_url();
 			$agent = Uich_Agent_Urls::md_url( $here );
 			return sprintf(
 				'<nav class="uich-agent-switch" aria-label="%1$s"><a href="%2$s" aria-current="page">%3$s</a> <a href="%4$s" rel="alternate" type="text/markdown">%5$s</a></nav>',
@@ -518,6 +526,8 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 				$out .= '<li><strong>ChatGPT:</strong> ' . esc_html__( 'Settings > Apps & Connectors > Create (developer mode), paste the address, no authentication.', 'uichemy' ) . '</li>';
 				$out .= '<li><strong>Cursor / other MCP clients:</strong> ' . esc_html__( 'add a remote (Streamable HTTP) server with this address.', 'uichemy' ) . '</li>';
 				$out .= '</ul>';
+			} elseif ( class_exists( 'Uich_Agent_MCP' ) && Uich_Agent_Settings::value( 'mcp.enabled', true ) && Uich_Agent_Settings::value( 'discovery.webmcp.forms', true ) ) {
+				$out .= '<p>' . esc_html__( 'AI assistants that run in your browser find this site\'s tools on every page, with no setup. Other assistants can read the guide below.', 'uichemy' ) . '</p>';
 			}
 			$out .= '<p>' . sprintf(
 				/* translators: %s: llms.txt address */
@@ -589,7 +599,8 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 			if ( ! current_user_can( 'publish_pages' ) ) {
 				return new WP_Error( 'uich_agent_cap', 'You cannot publish pages.' );
 			}
-			$title = isset( $params['title'] ) && '' !== trim( (string) $params['title'] ) ? sanitize_text_field( $params['title'] ) : __( 'Connect your AI', 'uichemy' );
+			$given = isset( $params['title'] ) && '' !== trim( (string) $params['title'] );
+			$title = $given ? sanitize_text_field( $params['title'] ) : __( 'Connect your AI', 'uichemy' );
 			$id    = (int) get_option( self::CONNECT_OPTION, 0 );
 			$post  = $id ? get_post( $id ) : null;
 			$data  = array(
@@ -599,8 +610,16 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 				'post_content' => '<!-- wp:shortcode -->[uichemy_agent_connect]<!-- /wp:shortcode -->',
 			);
 			if ( $post && 'page' === $post->post_type ) {
-				$data['ID'] = $post->ID;
-				$id         = wp_update_post( $data, true );
+				// The page exists: keep the owner's text and title, only publish it
+				// again (and rename it when a title is sent).
+				$data = array(
+					'ID'          => $post->ID,
+					'post_status' => 'publish',
+				);
+				if ( $given ) {
+					$data['post_title'] = $title;
+				}
+				$id = wp_update_post( $data, true );
 			} else {
 				$data['post_name'] = 'connect-your-ai';
 				$id                = wp_insert_post( $data, true );

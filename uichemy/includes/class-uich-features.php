@@ -71,7 +71,7 @@ if ( ! function_exists( 'uich_features' ) ) {
 				'default_off' => true,
 			),
 			'sync_astro'    => array(
-				'label'          => 'Sync with Astro',
+				'label'          => 'Publish to Astro',
 				'description'    => 'A headless Astro frontend for this site (UiChemy Pro). While off, none of its code loads.',
 				'default_off'    => true,
 				// New in 5.6.2, so an updated site starts with it off too: with no stored

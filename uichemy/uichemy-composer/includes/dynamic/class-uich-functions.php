@@ -244,6 +244,9 @@ if ( ! class_exists( 'Uich_Functions' ) ) {
 			} elseif ( empty( $args['post_type'] ) ) {
 				$args['post_type'] = 'post';
 			}
+			// The switch that turns off per-post Visibility rules is for the site's own
+			// queries only. A template never gets to pass it, whoever wrote the template.
+			unset( $args['uich_cb_ignore_visibility'] );
 			if ( Uich_Dynamic::is_untrusted() ) {
 				// An untrusted template lists published content of public types only: no
 				// status override (drafts, private, trash), no password probing, no perm tricks.
@@ -500,6 +503,11 @@ if ( ! class_exists( 'Uich_Functions' ) ) {
 			}
 			$public = static function ( $key ) use ( $meta_type, $listed ) {
 				if ( ! is_string( $key ) || '' === $key ) {
+					return false;
+				}
+				// The database query trims the key, but the protected test reads its first
+				// character as written, so a padded key could reach protected meta.
+				if ( trim( $key ) !== $key ) {
 					return false;
 				}
 				if ( apply_filters( 'uich_dynamic_block_meta', false, $key ) ) {

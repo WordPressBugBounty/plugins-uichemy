@@ -819,13 +819,13 @@ if ( ! class_exists( 'Uich_Forms_Admin' ) ) {
 			header( 'Content-Disposition: attachment; filename=' . $filename );
 
 			$out = fopen( 'php://output', 'w' );
-			fputcsv( $out, array_map( array( __CLASS__, 'csv_safe' ), array_merge( array( 'ID', 'Form', 'Date' ), array_values( $columns ) ) ) );
+			fputcsv( $out, array_map( array( __CLASS__, 'csv_safe' ), array_merge( array( 'ID', 'Form', 'Date' ), array_values( $columns ) ) ), ',', '"', '' );
 			foreach ( $data as $row ) {
 				$line = array( $row['id'], $row['form_name'], $row['date'] );
 				foreach ( array_keys( $columns ) as $k ) {
 					$line[] = isset( $row['vals'][ $k ] ) ? $row['vals'][ $k ] : '';
 				}
-				fputcsv( $out, array_map( array( __CLASS__, 'csv_safe' ), $line ) );
+				fputcsv( $out, array_map( array( __CLASS__, 'csv_safe' ), $line ), ',', '"', '' );
 			}
 			fclose( $out ); // phpcs:ignore
 			exit;

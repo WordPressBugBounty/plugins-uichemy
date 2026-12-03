@@ -117,7 +117,12 @@ if ( ! class_exists( 'Uich_SMTP' ) ) {
 				$out['custom']['password_bind'] = self::binding( $out['custom'] );
 				$migrate                        = true;
 			}
-			if ( '' !== self::constant_password() && '' === (string) $out['custom']['constant_bind'] && '' !== (string) $out['custom']['host'] ) {
+			// On multisite the wp-config password is shared by every site, so a site administrator's
+			// server choice does not bind it: only a super admin's save does (see ajax()).
+			// Settings saved by a version that had no binding at all are bound once, on
+			// multisite too, so an update does not stop mail that was already working.
+			$legacy = ! array_key_exists( 'constant_bind', $raw ) && ! empty( $raw );
+			if ( '' !== self::constant_password() && '' === (string) $out['custom']['constant_bind'] && '' !== (string) $out['custom']['host'] && ( ! is_multisite() || $legacy ) ) {
 				$out['custom']['constant_bind'] = self::binding( $out['custom'] );
 				$migrate                        = true;
 			}
@@ -190,8 +195,10 @@ if ( ! class_exists( 'Uich_SMTP' ) ) {
 			if ( defined( 'UICHEMY_SMTP_HOST' ) && '' !== (string) UICHEMY_SMTP_HOST ) {
 				return strtolower( trim( (string) UICHEMY_SMTP_HOST ) ) === strtolower( trim( (string) $c['host'] ) );
 			}
+			// Only a server it was recorded for: an unsaved server typed into the connection test
+			// (or one not yet confirmed on a multisite network) never receives it.
 			$bound = isset( $c['constant_bind'] ) ? (string) $c['constant_bind'] : '';
-			return '' === $bound || self::binding_matches( $bound, $c );
+			return '' !== $bound && self::binding_matches( $bound, $c );
 		}
 
 		/**
@@ -619,6 +626,11 @@ if ( ! class_exists( 'Uich_SMTP' ) ) {
 					$next = self::merge( $draft, self::settings() );
 					if ( is_wp_error( $next ) ) {
 						wp_send_json_error( array( 'message' => $next->get_error_message() ), 400 );
+					}
+					// On multisite the wp-config password is bound to a server only when a super admin saves it.
+					if ( is_multisite() && is_super_admin() && '' !== self::constant_password()
+						&& '' === (string) $next['custom']['constant_bind'] && '' !== (string) $next['custom']['host'] ) {
+						$next['custom']['constant_bind'] = self::binding( $next['custom'] );
 					}
 					update_option( self::OPTION, $next, false );
 					wp_send_json_success( self::view() );

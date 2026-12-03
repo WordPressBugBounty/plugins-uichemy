@@ -706,12 +706,34 @@ if ( ! class_exists( 'Uich_Twig_Runtime' ) ) {
 				}
 				return null;
 			}
-			if ( is_object( $obj ) ) {
+			if ( $obj instanceof stdClass ) {
 				// Plain data objects only: read public props, never call methods (sandbox).
+				// WordPress objects (users, posts, terms) are not plain data: their
+				// properties include account and private fields, so they are read only
+				// through a provider, which applies the viewer and template checks.
 				if ( null === $args && isset( $obj->$name ) ) {
 					return $obj->$name;
 				}
 				return null;
+			}
+			// Field values (for example a post-object field) can hand templates a
+			// WordPress post, term or user. Existing templates read their properties
+			// directly, so keep that working for the public ones only: never a post's
+			// password, and for users only the public profile (no email, login,
+			// password hash or keys).
+			if ( null === $args && ( $obj instanceof WP_Post || $obj instanceof WP_Term ) ) {
+				$name = (string) $name;
+				if ( 'post_password' === $name || ! property_exists( $obj, $name ) ) {
+					return null;
+				}
+				if ( $obj instanceof WP_Post && in_array( $name, array( 'post_content', 'post_excerpt' ), true ) && post_password_required( $obj ) ) {
+					return '';
+				}
+				return $obj->$name;
+			}
+			if ( null === $args && $obj instanceof WP_User ) {
+				$public = array( 'ID', 'display_name', 'user_nicename', 'user_url', 'first_name', 'last_name', 'nickname', 'description' );
+				return in_array( (string) $name, $public, true ) ? $obj->get( (string) $name ) : null;
 			}
 			return null;
 		}
@@ -762,7 +784,10 @@ if ( ! class_exists( 'Uich_Twig_Runtime' ) ) {
 				}
 			}
 			// Twig auto-escapes by default; callers that need raw use the |raw filter (handled in Filters).
-			if ( is_string( $v ) && class_exists( 'Uich_Filters' ) && Uich_Filters::is_marked_raw( $v ) ) {
+			// Only markup this request's own code marked raw (or a filter derived from
+			// it) prints unescaped. A value from a request, field or remote source
+			// that merely starts with the marker bytes is printed as text.
+			if ( is_string( $v ) && class_exists( 'Uich_Filters' ) && Uich_Filters::is_trusted_raw( $v ) ) {
 				$html = Uich_Filters::unmark_raw( $v );
 				// A template whose author may publish unfiltered HTML prints raw output
 				// as before, including raw markup passed on through further filters
@@ -780,7 +805,14 @@ if ( ! class_exists( 'Uich_Twig_Runtime' ) ) {
 			}
 			// A marker inside a longer string ('Price: ' ~ price_html) is not raw
 			// output; its NUL bytes must still never reach the page.
-			return esc_html( class_exists( 'Uich_Filters' ) ? Uich_Filters::strip_marks( $v ) : (string) $v );
+			// Square brackets are printed as entities: the page is run through
+			// shortcodes after the template renders, and a value (a search term, a
+			// request value, a comment) must show as text, never run as a shortcode.
+			return str_replace(
+				array( '[', ']' ),
+				array( '&#91;', '&#93;' ),
+				esc_html( class_exists( 'Uich_Filters' ) ? Uich_Filters::strip_marks( $v ) : (string) $v )
+			);
 		}
 	}
 }

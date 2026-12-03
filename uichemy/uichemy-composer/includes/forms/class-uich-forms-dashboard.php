@@ -59,6 +59,10 @@ if ( ! class_exists( 'Uich_Forms_Dashboard' ) ) {
 				case 'delete':
 					self::handle_delete();
 					break;
+				case 'unread':
+					// The sidebar badge's refresh: one number, nothing else.
+					wp_send_json_success( array( 'unread' => Uich_Forms_DB::count_unread() ) );
+					break;
 				default:
 					wp_send_json_error( array( 'message' => 'unknown type' ), 400 );
 			}

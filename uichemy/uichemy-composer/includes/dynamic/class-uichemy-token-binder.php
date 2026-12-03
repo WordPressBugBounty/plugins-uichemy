@@ -643,7 +643,11 @@ if ( ! class_exists( 'UiChemy_Token_Binder' ) ) {
 				foreach ( $dom->childNodes as $child ) {
 					$out .= $dom->saveHTML( $child );
 				}
-				$result['html'] = str_replace( '<?xml encoding="utf-8" ?>', '', $out );
+				// The encoding hint loadHTML() was given, gone again. Matched loosely: some
+				// libxml versions print it without the space before its closing "?", and a later
+				// HTML5 parse turns a leftover into a <!--?xml ... ?--> comment, which
+				// then showed in the page source.
+				$result['html'] = (string) preg_replace( '/<\?xml\s+encoding=["\']utf-8["\']\s*\?>|<!--\?xml\s+encoding=["\']utf-8["\']\s*\?-->/i', '', $out );
 			}
 			$result['dynamic']  = $dynamic;
 			$result['bindings'] = $bindings;

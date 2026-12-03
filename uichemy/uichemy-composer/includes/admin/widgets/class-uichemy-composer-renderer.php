@@ -394,6 +394,25 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 		}
 
 		/**
+		 * Keep square brackets written as entities (&#91; / &#93;) encoded through the
+		 * DOMDocument round trip, which would turn them back into plain brackets.
+		 * Dynamic values are printed with encoded brackets so the shortcode pass that
+		 * runs over the page later shows them as text; brackets the author typed stay
+		 * plain, so their own shortcodes keep working.
+		 *
+		 * @param string $html    HTML.
+		 * @param bool   $restore False before parsing, true after serialising.
+		 * @return string
+		 */
+		public static function keep_bracket_entities( $html, $restore = false ) {
+			$map = array(
+				'&#91;' => 'uichlbrk91x',
+				'&#93;' => 'uichrbrk93x',
+			);
+			return strtr( (string) $html, $restore ? array_flip( $map ) : $map );
+		}
+
+		/**
 		 * Keep the author's straight quotes on the front end. Composer output is
 		 * printed inside the post content, where wptexturize curls " and ' into
 		 * smart quotes. Writing them as &#34; / &#39; in TEXT nodes renders the same
@@ -600,6 +619,7 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 			// libxml does not mangle the custom namespace-like tag names.
 			[ $raw_html_for_dom, $dynamic_tag_map ] = $this->extract_dynamic_tags( $html_source );
 
+			$raw_html_for_dom = self::keep_bracket_entities( $raw_html_for_dom );
 			$dom                     = new \DOMDocument();
 			$dom->preserveWhiteSpace = true;
 
@@ -651,8 +671,13 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 			foreach ( $dom->childNodes as $child ) {
 				$output .= $dom->saveHTML( $child );
 			}
+			$output = self::keep_bracket_entities( $output, true );
 
-			$output = str_replace( '<?xml encoding="utf-8" ?>', '', $output );
+			// The encoding hint loadHTML() was given, gone again. Matched loosely: some
+			// libxml versions print it without the space before its closing "?", and a later
+			// HTML5 parse turns a leftover into a <!--?xml ... ?--> comment, which
+			// then showed in the page source.
+			$output = (string) preg_replace( '/<\?xml\s+encoding=["\']utf-8["\']\s*\?>|<!--\?xml\s+encoding=["\']utf-8["\']\s*\?-->/i', '', $output );
 
 			// DOMDocument lowercases attribute names; put the SVG casing back.
 			$output = self::restore_svg_attribute_case( $output );
@@ -2383,10 +2408,17 @@ JS;
 
 			$post_id = $this->resolve_preview_post_id( $is_editor );
 
+			// A password-protected post keeps its body (and its headings) hidden until the
+			// visitor enters the password, as the theme would. In the editor, someone who
+			// can edit that post still sees it.
+			$locked = $post_id && post_password_required( $post_id ) && ! ( $is_editor && current_user_can( 'edit_post', $post_id ) );
+
 			// ── post-content ──────────────────────────────────────────────────────
 			if ( 'post-content' === $type ) {
 				$post_content = '';
-				if ( $post_id ) {
+				if ( $post_id && $locked ) {
+					$post_content = get_the_password_form( $post_id );
+				} elseif ( $post_id ) {
 					$post_content = apply_filters( 'the_content', get_post_field( 'post_content', $post_id ) );
 					// Ensure headings carry id="" so <uichemy-toc /> links resolve.
 					$post_content = $this->apply_heading_ids( $post_content );
@@ -2400,7 +2432,7 @@ JS;
 			// ── toc ───────────────────────────────────────────────────────────────
 			if ( 'toc' === $type ) {
 				$heading_data = array( 'top' => array(), 'by_parent' => array() );
-				if ( $post_id ) {
+				if ( $post_id && ! $locked ) {
 					$post_content = apply_filters( 'the_content', get_post_field( 'post_content', $post_id ) );
 					$headings     = $this->extract_headings( $post_content );
 					$heading_data = $this->build_heading_tree( $headings );

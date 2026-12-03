@@ -2555,10 +2555,17 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 
 			$post_id = $this->resolve_preview_post_id( $is_editor );
 
+			// A password-protected post keeps its body (and its headings) hidden until the
+			// visitor enters the password, as the theme would. In the editor, someone who
+			// can edit that post still sees it.
+			$locked = $post_id && post_password_required( $post_id ) && ! ( $is_editor && current_user_can( 'edit_post', $post_id ) );
+
 			// ── post-content ──────────────────────────────────────────────────────
 			if ( 'post-content' === $type ) {
 				$post_content = '';
-				if ( $post_id ) {
+				if ( $post_id && $locked ) {
+					$post_content = get_the_password_form( $post_id );
+				} elseif ( $post_id ) {
 					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional use of the WordPress core 'the_content' filter to render stored post content.
 					$post_content = apply_filters( 'the_content', get_post_field( 'post_content', $post_id ) );
 					// Ensure headings carry id="" so <uichemy-toc /> links resolve.
@@ -2573,7 +2580,7 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 			// ── toc ───────────────────────────────────────────────────────────────
 			if ( 'toc' === $type ) {
 				$heading_data = array( 'top' => array(), 'by_parent' => array() );
-				if ( $post_id ) {
+				if ( $post_id && ! $locked ) {
 					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional use of the WordPress core 'the_content' filter to render stored post content.
 					$post_content = apply_filters( 'the_content', get_post_field( 'post_content', $post_id ) );
 					$headings     = $this->extract_headings( $post_content );
@@ -3457,6 +3464,13 @@ JS;
 			// can parse, preserving the intended glyph.
 			$raw_html_for_dom = $this->normalize_html_entities_for_libxml( $raw_html_for_dom );
 
+			// Dynamic values print square brackets as entities; keep them encoded
+			// through the DOM round trip so they never run as shortcodes.
+			$keep_brackets = class_exists( 'UiChemy_Composer_Renderer' ) && method_exists( 'UiChemy_Composer_Renderer', 'keep_bracket_entities' );
+			if ( $keep_brackets ) {
+				$raw_html_for_dom = UiChemy_Composer_Renderer::keep_bracket_entities( $raw_html_for_dom );
+			}
+
 			$dom                     = new \DOMDocument();
 			$dom->preserveWhiteSpace = true;
 
@@ -3524,8 +3538,15 @@ JS;
 			foreach ( $dom->childNodes as $child ) {
 				$output .= $dom->saveHTML( $child );
 			}
+			if ( $keep_brackets ) {
+				$output = UiChemy_Composer_Renderer::keep_bracket_entities( $output, true );
+			}
 
-			$output = str_replace( '<?xml encoding="utf-8" ?>', '', $output );
+			// The encoding hint loadHTML() was given, gone again. Matched loosely: some
+			// libxml versions print it without the space before its closing "?", and a later
+			// HTML5 parse turns a leftover into a <!--?xml ... ?--> comment, which
+			// then showed in the page source.
+			$output = (string) preg_replace( '/<\?xml\s+encoding=["\']utf-8["\']\s*\?>|<!--\?xml\s+encoding=["\']utf-8["\']\s*\?-->/i', '', $output );
 
 			// DOMDocument lowercases attribute names; put the SVG casing back.
 			$output = self::restore_svg_attribute_case( $output );
@@ -3627,10 +3648,6 @@ JS;
 			if ( class_exists( 'UiChemy_Composer_Renderer' ) ) {
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static, self-authored <style> with no dynamic input.
 				echo \UiChemy_Composer_Renderer::icon_font_guard();
-			}
-
-			if ( ! $is_editor && class_exists( 'UiChemy_Fast_Load' ) ) {
-				$output = UiChemy_Fast_Load::optimize_images( $output, $this->get_id() );
 			}
 
 			if ( ! $is_editor && class_exists( 'UiChemy_Fast_Load' ) ) {

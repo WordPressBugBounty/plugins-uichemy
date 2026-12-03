@@ -904,6 +904,14 @@ if ( ! class_exists( 'Uich_CB_Rest_Cms' ) ) {
 		 * @return array
 		 */
 		public static function only_built( $args, $request ) {
+			// These filters serve the CMS screens. Only someone who may edit this
+			// post type can filter by builder state, visibility rules or field values.
+			$type     = isset( $args['post_type'] ) && is_string( $args['post_type'] ) ? $args['post_type'] : '';
+			$type_obj = '' !== $type ? get_post_type_object( $type ) : null;
+			if ( ! $type_obj || ! current_user_can( $type_obj->cap->edit_posts ) ) {
+				return $args;
+			}
+
 			$meta = array();
 
 			if ( rest_sanitize_boolean( $request->get_param( 'uich_built' ) ) ) {

@@ -124,9 +124,17 @@ if ( ! class_exists( 'UiChemy_Template_Shortcode' ) ) {
 			if ( current_user_can( 'edit_post', $id ) ) {
 				return true;
 			}
+			// Markup written by someone who may not publish code (an untrusted dynamic
+			// template) cannot pull in an inactive template.
+			if ( class_exists( 'Uich_Dynamic' ) && Uich_Dynamic::is_untrusted() ) {
+				return false;
+			}
 			$host = doing_filter( 'the_content' ) ? get_post() : null;
 			if ( ! $host instanceof WP_Post ) {
-				return true;
+				// Outside post content counts as a site area only on a normal page view.
+				// A REST or AJAX render carries markup sent by the caller, who already
+				// failed the edit check above.
+				return ! ( ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || wp_doing_ajax() );
 			}
 			$author = (int) $host->post_author;
 			return $author > 0 && ( user_can( $author, 'edit_post', $id ) || user_can( $author, 'unfiltered_html' ) );

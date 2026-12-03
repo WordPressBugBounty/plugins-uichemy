@@ -329,6 +329,20 @@ if ( ! class_exists( 'UiChemy_Gutenberg_Composer' ) ) {
 		}
 
 		/**
+		 * The footer scripts queued so far, as HTML, and clear the queue.
+		 *
+		 * For rendering blocks outside a page view (importing a block page into the
+		 * builder), where wp_footer never runs for them.
+		 *
+		 * @return string
+		 */
+		public static function take_footer_output() {
+			ob_start();
+			self::print_footer_js();
+			return (string) ob_get_clean();
+		}
+
+		/**
 		 * Print queued inline scripts + block JS in the footer (outside content filters).
 		 */
 		public static function print_footer_js() {

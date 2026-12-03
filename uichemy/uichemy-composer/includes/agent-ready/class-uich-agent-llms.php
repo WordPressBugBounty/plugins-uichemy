@@ -51,8 +51,9 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 			if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 				return;
 			}
-			// Switched off on the Agent Ready screen: llms.txt is not served.
-			if ( ! Uich_Agent_Settings::value( 'llms.enabled', true ) ) {
+			// Switched off on the Agent Ready screen, or the site asks search engines
+			// to stay away (its agent pages are not served either): no llms.txt.
+			if ( ! Uich_Agent_Urls::llms_on() ) {
 				return;
 			}
 			$file = self::requested();
@@ -189,7 +190,7 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 
 			// Say plainly that every page has a Markdown copy, with a real example, so an
 			// AI reads the .md version instead of the designed HTML page.
-			$md_on = false !== Uich_Agent_Settings::value( 'agent_pages.enabled', true ) && Uich_Agent_Settings::value( 'agent_pages.md_urls', true );
+			$md_on = Uich_Agent_Urls::md_links_on();
 			if ( $md_on ) {
 				// An inner page reads best as an example (/about/ -> /about.md), so skip the home page.
 				$page = '';
@@ -200,7 +201,7 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 						break;
 					}
 				}
-				$out .= 'Every page has an AI-friendly Markdown version: add .md to its address'
+				$out .= 'Every page has an AI-friendly Markdown version: ' . Uich_Agent_Urls::md_how()
 					. ( $page ? ' (' . $page . ' → ' . Uich_Agent_Urls::md_url( $page ) . ')' : '' )
 					. '.' . "\n\n";
 			}
@@ -213,11 +214,21 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 				$out .= '- Browser AI (WebMCP): an AI that runs in the visitor\'s browser finds this site\'s tools on every page. The tools and forms are listed below.' . "\n";
 			}
 			if ( $md_on ) {
-				$out .= '- [Agent pages](' . home_url( '/index.md' ) . '): every public page as clean Markdown. Add .md to a page address, or send Accept: text/markdown.' . "\n";
+				$out .= '- [Agent pages](' . Uich_Agent_Urls::md_url( home_url( '/' ) ) . '): every public page as clean Markdown. To read a page, ' . Uich_Agent_Urls::md_how() . ', or send Accept: text/markdown.' . "\n";
 			}
 			$connect = (int) get_option( 'uichemy_agent_ready_connect_page', 0 );
-			if ( $connect && 'publish' === get_post_status( $connect ) ) {
+			// The page only has connect steps while the public MCP server is on.
+			if ( $connect && 'publish' === get_post_status( $connect ) && class_exists( 'Uich_Agent_MCP' ) && Uich_Agent_MCP::public_server() ) {
 				$out .= '- [Connect your AI](' . get_permalink( $connect ) . '): how to add this site to ChatGPT, Claude, Cursor and other assistants.' . "\n";
+			}
+			// Other languages: this guide and its page lists are in the default language.
+			$langs = class_exists( 'Uich_Agent_Builtin_Tools' ) ? Uich_Agent_Builtin_Tools::languages() : array( 'items' => array() );
+			if ( count( $langs['items'] ) > 1 ) {
+				$links = array();
+				foreach ( $langs['items'] as $lang ) {
+					$links[] = '[' . self::line( $lang['name'] ) . '](' . esc_url_raw( $lang['url'] ) . ')';
+				}
+				$out .= '- Languages: this guide lists pages in the main language. Home page of each language: ' . implode( ', ', $links ) . '. Every translated page has its own agent version too.' . "\n";
 			}
 			$out .= "\n";
 
@@ -447,7 +458,7 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 			}
 			$name  = self::line( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
 			$label = self::line( $obj->labels->name );
-			$out   = '# ' . $name . ': ' . $label . "\n\n> Every published item in " . strtolower( $label ) . ' on ' . home_url( '/' ) . ". Each link is the agent (Markdown) version of the page.\n\n## " . $label . "\n\n";
+			$out   = '# ' . $name . ': ' . $label . "\n\n> Every published item in " . strtolower( $label ) . ' on ' . home_url( '/' ) . ( Uich_Agent_Urls::md_links_on() ? '. Each link is the agent (Markdown) version of the page.' : '.' ) . "\n\n## " . $label . "\n\n";
 			foreach ( self::latest( $type, self::SECTION_MAX ) as $post ) {
 				$out .= self::item( $post ) . "\n";
 			}
@@ -477,7 +488,8 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 				if ( '' === trim( $text ) ) {
 					continue; // Nothing to read: a builder-only or utility page.
 				}
-				$chunk = '## ' . self::title( $post ) . "\n\nSource: " . Uich_Agent_Urls::md_url( get_permalink( $post ) ) . "\n\n" . $text . "\n\n";
+				$source = Uich_Agent_Urls::md_links_on() ? Uich_Agent_Urls::md_url( get_permalink( $post ) ) : get_permalink( $post );
+				$chunk  = '## ' . self::title( $post ) . "\n\nSource: " . $source . "\n\n" . $text . "\n\n";
 				if ( strlen( $out ) + strlen( $chunk ) > $max ) {
 					$out .= "(Truncated: the file reached its size limit. Fetch individual agent pages for the rest.)\n";
 					break;
@@ -633,7 +645,7 @@ if ( ! class_exists( 'Uich_Agent_Llms' ) ) {
 		 */
 		private static function item( WP_Post $post ) {
 			$note = Uich_Agent_Access::public_text( $post, 24, true );
-			$url  = Uich_Agent_Settings::value( 'agent_pages.md_urls', true ) ? Uich_Agent_Urls::md_url( get_permalink( $post ) ) : get_permalink( $post );
+			$url  = Uich_Agent_Urls::md_links_on() ? Uich_Agent_Urls::md_url( get_permalink( $post ) ) : get_permalink( $post );
 			$title = str_replace( array( '[', ']' ), '', self::title( $post ) );
 			return '- [' . $title . '](' . esc_url_raw( $url ) . ')' . ( '' !== $note ? ': ' . self::line( $note ) : '' );
 		}

@@ -376,5 +376,46 @@ if ( ! class_exists( 'Uich_Agent_Access' ) ) {
 		public static function filter( array $posts ) {
 			return array_values( array_filter( $posts, array( __CLASS__, 'visible' ) ) );
 		}
+
+		/**
+		 * Run a listing query and page it AFTER the per-post rules, so the totals
+		 * count only posts the caller may see. Counting before the rules would
+		 * tell a caller how many hidden posts match a search word.
+		 *
+		 * @param array    $query WP_Query arguments (posts_per_page and paged are the page asked for).
+		 * @param callable $keep  Per-post rule, e.g. array( 'Uich_Agent_Access', 'listable' ).
+		 * @param int      $cap   Most matches looked at.
+		 * @return array{posts: WP_Post[], total: int, pages: int}
+		 */
+		public static function paged_query( array $query, $keep, $cap = 300 ) {
+			$per  = max( 1, (int) ( isset( $query['posts_per_page'] ) ? $query['posts_per_page'] : 10 ) );
+			$page = max( 1, (int) ( isset( $query['paged'] ) ? $query['paged'] : 1 ) );
+
+			$query['fields']         = 'ids';
+			$query['no_found_rows']  = true;
+			$query['posts_per_page'] = max( $per, (int) $cap );
+			$query['paged']          = 1;
+			unset( $query['offset'] );
+
+			$ids = array_map( 'intval', (array) ( new WP_Query( $query ) )->posts );
+			if ( $ids && function_exists( '_prime_post_caches' ) ) {
+				_prime_post_caches( $ids, false, true );
+			}
+
+			$kept = array();
+			foreach ( $ids as $id ) {
+				$post = get_post( $id );
+				if ( $post instanceof WP_Post && call_user_func( $keep, $post ) ) {
+					$kept[] = $post;
+				}
+			}
+
+			$total = count( $kept );
+			return array(
+				'posts' => array_slice( $kept, ( $page - 1 ) * $per, $per ),
+				'total' => $total,
+				'pages' => (int) ceil( $total / $per ),
+			);
+		}
 	}
 }

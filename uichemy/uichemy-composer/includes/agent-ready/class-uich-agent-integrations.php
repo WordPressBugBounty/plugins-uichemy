@@ -450,7 +450,7 @@ if ( ! class_exists( 'Uich_Agent_Integrations' ) ) {
 		 * @return array|WP_Error
 		 */
 		private static function describe_ability( $name ) {
-			$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
+			$ability = Uich_Agent_Tools::ability( $name );
 			if ( ! $ability ) {
 				return new WP_Error( 'uich_agent_no_source', 'No ability with that name.' );
 			}
@@ -681,7 +681,7 @@ if ( ! class_exists( 'Uich_Agent_Integrations' ) ) {
 			if ( 'allowed' === $anon ) {
 				$shape = self::as_visitor(
 					function () use ( $route, $draft ) {
-						if ( is_wp_error( apply_filters( 'rest_authentication_errors', null ) ) ) {
+						if ( Uich_Agent_Tools::visitor_refused() ) {
 							return array();
 						}
 						$request = new WP_REST_Request( 'GET', $route );

@@ -75,7 +75,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 			add_filter( 'rest_allowed_cors_headers', array( $this, 'uiche_rest_send_cors_headers' ), 10, 2 );
 			add_filter( 'http_request_timeout', array( $this, 'uich_modify_http_request_default_timeout' ), 10 );
 
-			add_action( 'wp_ajax_uich_select_user', array( $this, 'uich_select_user' ) );
 			add_action( 'wp_ajax_uich_uichemy', array( $this, 'uich_api_call' ) );
 
 			add_filter( 'uich_recommended_settings', array( $this, 'uich_recommended_settings' ), 10, 1 );
@@ -86,7 +85,9 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 					// Every UiChemy REST route is admin-only (manage_options).
 					// Auth flows through Uich_Rest_Permissions::check_admin,
 					// which trusts WP cookies/nonces and native Application
-					// Password (HTTP Basic) authentication.
+					// Password (HTTP Basic) authentication. Imports run as that
+					// authenticated caller: the current user is never switched,
+					// so content is filtered and attributed for the person who sent it.
 					$permission = array( 'Uich_Rest_Permissions', 'check_admin' );
 
 					$routes = array(
@@ -268,30 +269,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 			}
 		}
 
-		/**
-		 * Select User role
-		 *
-		 * @since   1.0.0
-		 */
-		public function uich_select_user() {
-
-			check_ajax_referer( 'uichemy-ajax-nonce', 'nonce' );
-
-			if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) ) {
-				wp_send_json_error( null, 400 );
-			}
-
-			$newuser = ! empty( $_POST['new_user'] ) ? sanitize_text_field( wp_unslash( $_POST['new_user'] ) ) : '';
-
-			apply_filters( 'uich_manage_usermanager', 'set_user', $newuser );
-
-			$response = array(
-				'message'  => esc_html__( 'Set Successful', 'uichemy' ),
-				'new_user' => apply_filters( 'uich_manage_usermanager', 'get_user' ),
-			);
-
-			wp_send_json_success( $response );
-		}
 
 		public function uich_get_elementor_posts( WP_REST_Request $request ) {
 
@@ -1480,11 +1457,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 					'fileData' => base64_encode( $json ),
 				);
 
-				$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-				// Set current user as admin.
-				wp_set_current_user( null, $selected_user );
-
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
 
@@ -1595,10 +1567,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 			if ( 'true' === $new_import ) {
 
 				$json          = json_decode( $json, true );
-				$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-				// Set current user as admin.
-				wp_set_current_user( null, $selected_user );
 
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
@@ -1700,10 +1668,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 				$document = Elementor\Plugin::$instance->documents->get_doc_or_auto_save( $exist_post_id );
 
 				if ( $document ) {
-					$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-					// Set current user as admin.
-					wp_set_current_user( null, $selected_user );
 
 					// Get the content and convert it to JSON
 					$exits_content = $document->get_elements_data();
@@ -1808,12 +1772,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 
 			if ( 'true' === $new_import ) {
 
-				// Get the data & Import
-				$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-				// Set current user as admin.
-				wp_set_current_user( null, $selected_user );
-
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
 
@@ -1886,12 +1844,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 				if ( ! current_user_can( 'edit_post', $exist_post_id ) ) {
 					return $this->uich_cannot_edit_target();
 				}
-
-				// Get selected user for Import
-				$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-				// Set current user as admin.
-				wp_set_current_user( null, $selected_user );
 
 				// Get the content and convert it to JSON
 				$post = get_post( $exist_post_id );
@@ -2016,12 +1968,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 				// Get the data & Import
 				$json = json_decode( $json, true );
 
-				// Get selected user for Import
-				$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-				// Set current user as admin.
-				wp_set_current_user( null, $selected_user );
-
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
 
@@ -2093,12 +2039,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 				if ( ! current_user_can( 'edit_post', $exist_post_id ) ) {
 					return $this->uich_cannot_edit_target();
 				}
-
-				// Get the Selected Uer for Importing.
-				$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-				// Set current user as admin.
-				wp_set_current_user( null, $selected_user );
 
 				// Get the content and convert it to JSON
 				$post = get_post( $exist_post_id );
@@ -2237,12 +2177,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 		 */
 		public function uich_handle_bricks_get_nonce( WP_REST_Request $request ) {
 
-			// Get the user to use
-			$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-
-			// Set current user as admin.
-			wp_set_current_user( null, $selected_user );
-
 			// Create Nonce
 			$nonce = wp_create_nonce( 'bricks-nonce-admin' );
 
@@ -2274,10 +2208,6 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 					'message' => esc_html__( 'No file provided', 'uichemy' ),
 				);
 			}
-
-			// Get the user to use & Set current user
-			$selected_user = apply_filters( 'uich_manage_usermanager', 'get_user' );
-			wp_set_current_user( null, $selected_user );
 
 			// Load WP_WP_Filesystem for temp file URL access
 			global $wp_filesystem;

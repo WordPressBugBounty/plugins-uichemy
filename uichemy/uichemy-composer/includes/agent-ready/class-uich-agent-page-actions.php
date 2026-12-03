@@ -356,12 +356,17 @@ if ( ! class_exists( 'Uich_Agent_Page_Actions' ) ) {
 					);
 					continue;
 				}
-				$out[] = array(
+				$markdown = (string) get_post_meta( $id, Uich_Agent_Pages::META_MD, true );
+				$out[]    = array(
 					'post_id'   => $id,
 					'title'     => get_the_title( $post ),
+					'type'      => $post->post_type,
+					'url'       => get_permalink( $post ),
 					'agent_url' => Uich_Agent_Urls::md_url( get_permalink( $post ) ),
 					'hide'      => (bool) get_post_meta( $id, Uich_Agent_Pages::META_HIDE, true ),
-					'markdown'  => (string) get_post_meta( $id, Uich_Agent_Pages::META_MD, true ),
+					'edited'    => '' !== $markdown,
+					'shared'    => Uich_Agent_Access::visible( $id ),
+					'markdown'  => $markdown,
 				);
 			}
 			return array( 'items' => $out );

@@ -107,9 +107,13 @@ if ( ! class_exists( 'Uich_CB_Code_Policy' ) ) {
 		 *                       Uich_CB_Content::CONTENT_FIELDS key present).
 		 * @param array $stored  What the post stores now — the baseline for
 		 *                       "unchanged".
+		 * @param bool|null $can_code Whether code may be kept; null asks about
+		 *                       the current user. A caller passes false when the
+		 *                       content also came from someone who may not
+		 *                       author code.
 		 * @return array Content safe to store, same keys.
 		 */
-		public static function apply( array $content, array $stored ) {
+		public static function apply( array $content, array $stored, $can_code = null ) {
 			$out = array();
 			foreach ( array_keys( Uich_CB_Content::CONTENT_FIELDS ) as $field ) {
 				$out[ $field ] = isset( $content[ $field ] ) ? (string) $content[ $field ] : '';
@@ -128,7 +132,7 @@ if ( ! class_exists( 'Uich_CB_Code_Policy' ) ) {
 				$out = self::content_only( $out, $stored );
 			}
 
-			if ( self::can_author_code() ) {
+			if ( null === $can_code ? self::can_author_code() : (bool) $can_code ) {
 				return $out;
 			}
 
@@ -195,6 +199,20 @@ if ( ! class_exists( 'Uich_CB_Code_Policy' ) ) {
 			}
 
 			return $out;
+		}
+
+		/**
+		 * Whether incoming HTML only changes text and images of the stored HTML,
+		 * by the same rule Content Only applies above.
+		 *
+		 * @param string $html   Incoming HTML.
+		 * @param string $stored Stored HTML.
+		 * @return bool
+		 */
+		public static function same_structure( $html, $stored ) {
+			$html   = (string) $html;
+			$stored = (string) $stored;
+			return $html === $stored || self::structure( $html, self::code_urls( $stored ) ) === self::structure( $stored );
 		}
 
 		/**

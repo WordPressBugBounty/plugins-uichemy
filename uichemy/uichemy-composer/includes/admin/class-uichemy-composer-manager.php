@@ -4083,6 +4083,13 @@ if ( ! class_exists( 'UiChemy_Composer_Manager' ) ) {
 							$element['settings'][ $deps_key ] = '';
 						}
 					}
+					// Markup gets the same filter WordPress applies to any post this user
+					// saves, whichever path wrote it (REST meta, importer, older Elementor).
+					foreach ( $element['settings'] as $key => $value ) {
+						if ( is_string( $value ) && ( 'raw_html' === $key || preg_match( '/^slot_\d+_svg_code$/', (string) $key ) ) ) {
+							$element['settings'][ $key ] = wp_kses_post( $value );
+						}
+					}
 				}
 
 				if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
@@ -6179,8 +6186,16 @@ if ( ! class_exists( 'UiChemy_Composer_Manager' ) ) {
 			}
 
 			if ( $updated ) {
-				// Security audit A04-C1: see Uich_Forms::delivery_trusted().
-				$current['trusted'] = current_user_can( 'unfiltered_html' );
+				// Delivery values a lower role stored, and this caller did not set now, are dropped
+				// rather than becoming trusted along with this save. See Uich_Forms::delivery_trusted().
+				$supplied = array();
+				foreach ( $map as $param => $spec ) {
+					if ( isset( $payload[ $param ] ) ) {
+						$supplied[] = $spec[0];
+					}
+				}
+				$current            = Uich_Forms::drop_untrusted_delivery( $current, $supplied, $post_id );
+				$current['trusted'] = Uich_Forms::current_user_trusted_for_delivery();
 				$all[ $form_key ]   = $current;
 				update_post_meta( $post_id, Uich_Forms::CONFIG_META, $all );
 			}

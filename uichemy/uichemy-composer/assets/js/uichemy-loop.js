@@ -212,10 +212,35 @@
 		return 0;
 	}
 
+	/**
+	 * Resolve a link against this page and return it only when it stays on this
+	 * site's origin over http(s). Markup is only ever lifted from our own pages:
+	 * anything else is left to the browser as an ordinary navigation.
+	 */
+	function sameOriginUrl( href ) {
+		var url;
+		try {
+			url = new URL( href, window.location.href );
+		} catch ( e ) {
+			return null;
+		}
+		if ( ( url.protocol !== 'http:' && url.protocol !== 'https:' ) || url.origin !== window.location.origin ) {
+			return null;
+		}
+		return url;
+	}
+
 	function fetchDoc( href ) {
+		if ( ! sameOriginUrl( href ) ) {
+			return Promise.reject( new Error( 'cross-origin' ) );
+		}
 		return fetch( href, { credentials: 'same-origin' } ).then( function ( r ) {
 			if ( ! r.ok ) {
 				throw new Error( 'HTTP ' + r.status );
+			}
+			// A redirect may have left the site: never read markup from elsewhere.
+			if ( r.url && ! sameOriginUrl( r.url ) ) {
+				throw new Error( 'cross-origin' );
 			}
 			return r.text();
 		} ).then( function ( html ) {
@@ -262,7 +287,8 @@
 		var parent = slotEl && slotEl.parentNode;
 		var w = widgetSelector( link );
 		// Anything unexpected: leave it as a plain link rather than half-handling it.
-		if ( ! href || ! slotEl || ! parent || ! w || parent.classList.contains( BUSY ) ) {
+		// A link to another site is always just a link.
+		if ( ! href || ! sameOriginUrl( href ) || ! slotEl || ! parent || ! w || parent.classList.contains( BUSY ) ) {
 			return;
 		}
 

@@ -37,6 +37,28 @@ if ( ! class_exists( 'Uich_CB_Canvas' ) ) {
 		const HANDLE = 'uich-cb-canvas';
 
 		/**
+		 * Random value for this page load, printed on the header / footer
+		 * markers and handed to the canvas script.
+		 *
+		 * @var string
+		 */
+		private static $marker_token = '';
+
+		/**
+		 * The token that tells the canvas script a header / footer marker was
+		 * printed by the server. Page content may carry the same data
+		 * attributes, but cannot know this value, so lookalikes are ignored.
+		 *
+		 * @return string
+		 */
+		public static function marker_token() {
+			if ( '' === self::$marker_token ) {
+				self::$marker_token = wp_generate_password( 32, false, false );
+			}
+			return self::$marker_token;
+		}
+
+		/**
 		 * Register hooks.
 		 *
 		 * @return void
@@ -75,12 +97,13 @@ if ( ! class_exists( 'Uich_CB_Canvas' ) ) {
 			$type = (string) get_post_meta( $id, UiChemy_Template_CPT::META_TYPE, true );
 
 			printf(
-				'<template data-uipb-page-template="%1$s" data-uipb-template="%2$d" data-uipb-title="%3$s" data-uipb-editor="%4$s" data-uipb-edit="%5$s"></template>',
+				'<template data-uipb-page-template="%1$s" data-uipb-template="%2$d" data-uipb-title="%3$s" data-uipb-editor="%4$s" data-uipb-edit="%5$s" data-uipb-token="%6$s"></template>',
 				esc_attr( '' !== $type ? $type : 'single' ),
 				(int) $id,
 				esc_attr( get_the_title( $id ) ),
 				esc_attr( UiChemy_Template_CPT::editor_for( $id ) ),
-				esc_url( UiChemy_Template_CPT::edit_url_for( $id ) )
+				esc_url( UiChemy_Template_CPT::edit_url_for( $id ) ),
+				esc_attr( self::marker_token() )
 			);
 		}
 
@@ -140,6 +163,7 @@ if ( ! class_exists( 'Uich_CB_Canvas' ) ) {
 			$ver  = isset( $meta['version'] ) ? (string) $meta['version'] : (string) filemtime( $js );
 
 			wp_enqueue_script( self::HANDLE, UICH_CB_BUILD_URL . 'canvas.js', $deps, $ver, true );
+			wp_add_inline_script( self::HANDLE, 'window.uichCbMarker = ' . wp_json_encode( self::marker_token() ) . ';', 'before' );
 
 			// The composer's canvas design system, for the Composer widget's handle
 			// bar and typography controls the editor draws into this page. Tailwind
