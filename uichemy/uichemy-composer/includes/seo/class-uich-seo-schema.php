@@ -182,11 +182,12 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 		 */
 		public static function build( array $r, $post = null, array $opts = array() ) {
 			$home   = home_url( '/' );
-			$org_id = $home . '#organization';
-			$web_id = $home . '#website';
+			$base   = self::entity_home();
+			$org_id = $base . '#organization';
+			$web_id = $base . '#website';
 			$canon  = '' !== (string) $r['canonical']['value'] ? (string) $r['canonical']['value'] : $home;
 			$page_id = $canon . '#webpage';
-			$lang   = str_replace( '_', '-', (string) $r['og_locale']['value'] );
+			$lang   = Uich_SEO_Resolver::bcp47( get_locale() ); // The page's language, not its og:locale (QA #16).
 
 			$auto        = array();
 			$contributed = array();
@@ -344,7 +345,7 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 				}
 				$ent = self::normalize( $e );
 				if ( empty( $ent['@id'] ) ) {
-					$ent['@id'] = home_url( '/' ) . '#' . strtolower( self::type_name( $ent ) ) . '-site-' . ( $i + 1 );
+					$ent['@id'] = self::entity_home() . '#' . strtolower( self::type_name( $ent ) ) . '-site-' . ( $i + 1 );
 				}
 				$contributed[] = array( 'source' => 'site', 'entity' => $ent );
 			}
@@ -697,6 +698,24 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 		}
 
 		/**
+		 * The home address site-wide entities (Organization, WebSite, site head entities) take
+		 * their `@id` from: one entity whatever the page's language (S1 NEW-S1-7). Default
+		 * home_url( '/' ); UiChemy Multilingual returns the default language's home.
+		 *
+		 * @return string
+		 */
+		public static function entity_home() {
+			/**
+			 * Filters the home address of the site-wide schema entities' `@id` (and the
+			 * Organization's url when the site declares none).
+			 *
+			 * @param string $home Home URL with a trailing slash.
+			 */
+			$home = (string) apply_filters( 'uichemy_seo_entity_home', home_url( '/' ) );
+			return '' !== $home ? $home : home_url( '/' );
+		}
+
+		/**
 		 * Organisation or Person (tier 3): the Organization / Person JSON-LD in the
 		 * site's before-</head> code, given the graph's @id. Without one, a minimal
 		 * Organization from the site name and the theme's custom logo.
@@ -713,7 +732,7 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 					$e['name'] = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 				}
 				if ( empty( $e['url'] ) ) {
-					$e['url'] = home_url( '/' );
+					$e['url'] = self::entity_home();
 				}
 				return $e;
 			}
@@ -721,7 +740,7 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 				'@type' => 'Organization',
 				'@id'   => $id,
 				'name'  => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
-				'url'   => home_url( '/' ),
+				'url'   => self::entity_home(),
 			);
 			$logo_id = (int) get_theme_mod( 'custom_logo' );
 			if ( $logo_id ) {
@@ -767,8 +786,29 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 			if ( $img && ! empty( $img['url'] ) ) {
 				$e['image'] = $img['url'];
 			}
+			$brand = self::product_brand( $p );
+			if ( '' !== $brand ) {
+				$e['brand'] = array(
+					'@type' => 'Brand',
+					'name'  => $brand,
+				);
+			}
 			$price = $p->get_price();
-			if ( '' !== (string) $price ) {
+			$range = $p->is_type( 'variable' ) && method_exists( $p, 'get_variation_prices' ) ? $p->get_variation_prices( true ) : array();
+			if ( ! empty( $range['price'] ) && count( array_unique( array_map( 'strval', $range['price'] ) ) ) > 1 ) {
+				// A variable product whose variations cost different amounts: one AggregateOffer with the
+				// price range (Google, Product snippet: lowPrice + priceCurrency required, highPrice and
+				// offerCount recommended).
+				$e['offers'] = array(
+					'@type'         => 'AggregateOffer',
+					'lowPrice'      => wc_format_decimal( min( $range['price'] ), wc_get_price_decimals() ),
+					'highPrice'     => wc_format_decimal( max( $range['price'] ), wc_get_price_decimals() ),
+					'offerCount'    => count( $range['price'] ),
+					'priceCurrency' => get_woocommerce_currency(),
+					'availability'  => 'https://schema.org/' . ( $p->is_in_stock() ? 'InStock' : 'OutOfStock' ),
+					'url'           => $canon,
+				);
+			} elseif ( '' !== (string) $price ) {
 				$e['offers'] = array(
 					'@type'         => 'Offer',
 					'price'         => wc_format_decimal( $price, wc_get_price_decimals() ),
@@ -788,6 +828,41 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 				);
 			}
 			return $e;
+		}
+
+		/**
+		 * A product's brand name (Google recommends `brand` for products): the first term of
+		 * WooCommerce's `product_brand` taxonomy, else a `brand` or `pa_brand` attribute; '' when
+		 * none is set. Filter `uichemy_seo_product_brand` has the last word.
+		 *
+		 * @param WC_Product $p Product.
+		 * @return string
+		 */
+		private static function product_brand( $p ) {
+			$name = '';
+			if ( taxonomy_exists( 'product_brand' ) ) {
+				$terms = get_the_terms( $p->get_id(), 'product_brand' );
+				if ( is_array( $terms ) && $terms ) {
+					$name = (string) reset( $terms )->name;
+				}
+			}
+			if ( '' === $name ) {
+				foreach ( array( 'pa_brand', 'brand' ) as $attr ) {
+					$value = trim( (string) $p->get_attribute( $attr ) );
+					if ( '' !== $value ) {
+						$name = trim( (string) strtok( $value, ',' ) );
+						break;
+					}
+				}
+			}
+			/**
+			 * Filters the brand name printed in a WooCommerce product's Product schema ('' = none).
+			 *
+			 * @param string     $name    Brand name.
+			 * @param WC_Product $product Product.
+			 */
+			$name = apply_filters( 'uichemy_seo_product_brand', $name, $p );
+			return is_string( $name ) ? trim( wp_strip_all_tags( $name ) ) : '';
 		}
 
 		/**
@@ -1262,7 +1337,7 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 			}
 			$items = array(
 				array(
-					'name' => __( 'Home', 'uichemy' ),
+					'name' => Uich_SEO_Resolver::ui_text( __( 'Home', 'uichemy' ), 'home' ),
 					'url'  => home_url( '/' ),
 				),
 			);
@@ -1275,9 +1350,16 @@ if ( ! class_exists( 'Uich_SEO_Schema' ) ) {
 			} elseif ( 'post' !== $post->post_type && 'page' !== $post->post_type ) {
 				$obj  = get_post_type_object( $post->post_type );
 				$link = get_post_type_archive_link( $post->post_type );
-				if ( $obj && $link ) {
+				$shop = 'product' === $post->post_type && function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'shop' ) : 0;
+				if ( $shop > 0 && 'publish' === get_post_status( $shop ) ) {
+					// The shop is a page: its own (translated) title, as the shop's <title> (NEW-S1-8).
 					$items[] = array(
-						'name' => $obj->labels->name,
+						'name' => Uich_SEO_Html::title( get_the_title( $shop ) ),
+						'url'  => (string) get_permalink( $shop ),
+					);
+				} elseif ( $obj && $link ) {
+					$items[] = array(
+						'name' => Uich_SEO_Resolver::ui_text( (string) $obj->labels->name, 'archive' ),
 						'url'  => $link,
 					);
 				}

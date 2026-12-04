@@ -109,6 +109,8 @@ class Uich_Fields_REST_Bootstrap {
 				'type'        => 'boolean',
 				'default'     => false,
 			),
+			// Multilingual's "Translate this type" switch (Uich_Fields_L10n_Switch).
+			'translate' => Uich_Fields_L10n_Switch::rest_arg(),
 		);
 
 		register_rest_route(
@@ -365,7 +367,7 @@ class Uich_Fields_REST_Bootstrap {
 	 * @return array
 	 */
 	private function format_list_row( $row ) {
-		return array(
+		$out = array(
 			'id'          => $row['id'],
 			'title'       => $row['title'],
 			'kind'        => $row['kind'],
@@ -373,6 +375,38 @@ class Uich_Fields_REST_Bootstrap {
 			'status'      => $row['status'],
 			'data'        => $row['meta'],
 		);
+		// Multilingual's "Translate this type": the live setting, null when the switch is not offered.
+		$translate = Uich_Fields_L10n_Switch::row_state( (string) $row['kind'], is_array( $row['meta'] ) ? $row['meta'] : array() );
+		if ( null !== $translate ) {
+			$out['translate'] = $translate;
+		}
+		return $out;
+	}
+
+	/**
+	 * Apply Multilingual's "Translate this type" after a save, and report the state in the response.
+	 * A failure to update the Multilingual settings does not undo the saved definition: it is reported.
+	 *
+	 * @param array      $out    Save response.
+	 * @param string     $kind   'cpt' or 'taxonomy'.
+	 * @param int        $id     Saved definition id.
+	 * @param array|null $before Stored meta before the save (null on create).
+	 * @param mixed      $flag   The request's `translate` value (null when absent).
+	 * @return array
+	 */
+	private function with_translate( array $out, $kind, $id, $before, $flag ) {
+		$state = Uich_Fields_L10n_Switch::after_save( $kind, $id, $before, $flag );
+		if ( is_wp_error( $state ) ) {
+			$out['warnings']   = isset( $out['warnings'] ) && is_array( $out['warnings'] ) ? $out['warnings'] : array();
+			$out['warnings'][] = sprintf(
+				/* translators: %s: error message */
+				__( 'Saved, but Multilingual could not be updated: %s', 'uichemy' ),
+				$state->get_error_message()
+			);
+		} elseif ( null !== $state ) {
+			$out['translate'] = $state;
+		}
+		return $out;
 	}
 
 	/**
@@ -439,9 +473,18 @@ class Uich_Fields_REST_Bootstrap {
 		$data    = $this->get_data_param_as_array( $request );
 		$confirm = rest_sanitize_boolean( $request->get_param( 'confirm' ) );
 		$dry_run = rest_sanitize_boolean( $request->get_param( 'dry_run' ) );
-		$out     = Uich_Fields_Admin_Logic::save_cpt( $id, $data, $confirm, $dry_run );
+		$flag    = $request->get_param( 'translate' );
+		$allowed = Uich_Fields_L10n_Switch::guard( $flag );
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
+		$before = $id > 0 && class_exists( 'Uich_Fields_Model_Writer' ) ? Uich_Fields_Model_Writer::definition( $id ) : null;
+		$out    = Uich_Fields_Admin_Logic::save_cpt( $id, $data, $confirm, $dry_run );
 		if ( is_wp_error( $out ) ) {
 			return $out;
+		}
+		if ( ! $dry_run && is_array( $out ) && ! empty( $out['id'] ) ) {
+			$out = $this->with_translate( $out, 'cpt', (int) $out['id'], is_array( $before ) ? $before : null, $flag );
 		}
 		return rest_ensure_response( $out );
 	}
@@ -457,9 +500,18 @@ class Uich_Fields_REST_Bootstrap {
 		$data    = $this->get_data_param_as_array( $request );
 		$confirm = rest_sanitize_boolean( $request->get_param( 'confirm' ) );
 		$dry_run = rest_sanitize_boolean( $request->get_param( 'dry_run' ) );
-		$out     = Uich_Fields_Admin_Logic::save_taxonomy( $id, $data, $confirm, $dry_run );
+		$flag    = $request->get_param( 'translate' );
+		$allowed = Uich_Fields_L10n_Switch::guard( $flag );
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
+		$before = $id > 0 && class_exists( 'Uich_Fields_Model_Writer' ) ? Uich_Fields_Model_Writer::definition( $id ) : null;
+		$out    = Uich_Fields_Admin_Logic::save_taxonomy( $id, $data, $confirm, $dry_run );
 		if ( is_wp_error( $out ) ) {
 			return $out;
+		}
+		if ( ! $dry_run && is_array( $out ) && ! empty( $out['id'] ) ) {
+			$out = $this->with_translate( $out, 'taxonomy', (int) $out['id'], is_array( $before ) ? $before : null, $flag );
 		}
 		return rest_ensure_response( $out );
 	}
@@ -576,10 +628,12 @@ class Uich_Fields_REST_Bootstrap {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function import_definitions( $request ) {
+		// A value that was sent but is not a list goes through unchanged, so the import answers 400 for it
+		// instead of importing nothing and reporting success. Only a missing `items` means an empty import.
 		$items = $request->get_param( 'items' );
-		if ( ! is_array( $items ) ) {
+		if ( null === $items ) {
 			$json  = $request->get_json_params();
-			$items = ( is_array( $json ) && isset( $json['items'] ) && is_array( $json['items'] ) ) ? $json['items'] : array();
+			$items = ( is_array( $json ) && array_key_exists( 'items', $json ) && null !== $json['items'] ) ? $json['items'] : array();
 		}
 		$schema = $request->get_param( 'schema_version' );
 		if ( null === $schema ) {

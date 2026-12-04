@@ -42,6 +42,63 @@ if ( ! class_exists( 'UiChemy_Gutenberg_Composer' ) ) {
 			// render_block (which wraps the post-content output).
 			add_filter( 'the_content', array( __CLASS__, 'fix_inline_code_entities' ), 100 );
 			add_filter( 'render_block', array( __CLASS__, 'fix_rendered_inline_code' ), 100, 2 );
+			// Section JS is code: a user without unfiltered_html cannot store it (V-22).
+			add_filter( 'wp_insert_post_data', array( __CLASS__, 'strip_untrusted_code' ), 10, 1 );
+		}
+
+		/**
+		 * Block settings that run as code in the visitor's browser.
+		 */
+		const CODE_SETTINGS = array( 'raw_js' );
+
+		/**
+		 * `wp_insert_post_data`: a save by a user without `unfiltered_html` loses the
+		 * executable settings (CODE_SETTINGS) of every Composer block in the content,
+		 * nested ones included. Kses only takes TAGS out of block attributes, so plain
+		 * JavaScript would otherwise be stored and, wherever a trusted document shows
+		 * the post, printed. A save with no user (WP-CLI, cron) is left as it is.
+		 *
+		 * @param array $data Slashed post data.
+		 * @return array
+		 */
+		public static function strip_untrusted_code( $data ) {
+			if ( ! is_array( $data ) || empty( $data['post_content'] ) || ! get_current_user_id() || current_user_can( 'unfiltered_html' ) ) {
+				return $data;
+			}
+			$raw = wp_unslash( (string) $data['post_content'] );
+			if ( false === strpos( $raw, 'wp:' . self::BLOCK_NAME ) || ! function_exists( 'parse_blocks' ) ) {
+				return $data;
+			}
+			$changed = false;
+			$blocks  = self::strip_code_in( parse_blocks( $raw ), $changed );
+			if ( $changed ) {
+				$data['post_content'] = wp_slash( serialize_blocks( $blocks ) );
+			}
+			return $data;
+		}
+
+		/**
+		 * strip_untrusted_code() over a list of parsed blocks.
+		 *
+		 * @param array $blocks  Parsed blocks.
+		 * @param bool  $changed Set to true when something was removed.
+		 * @return array
+		 */
+		private static function strip_code_in( array $blocks, &$changed ) {
+			foreach ( $blocks as $i => $block ) {
+				if ( self::BLOCK_NAME === ( isset( $block['blockName'] ) ? $block['blockName'] : '' ) && isset( $block['attrs']['settings'] ) && is_array( $block['attrs']['settings'] ) ) {
+					foreach ( self::CODE_SETTINGS as $key ) {
+						if ( array_key_exists( $key, $block['attrs']['settings'] ) ) {
+							unset( $blocks[ $i ]['attrs']['settings'][ $key ] );
+							$changed = true;
+						}
+					}
+				}
+				if ( ! empty( $block['innerBlocks'] ) ) {
+					$blocks[ $i ]['innerBlocks'] = self::strip_code_in( $block['innerBlocks'], $changed );
+				}
+			}
+			return $blocks;
 		}
 
 		/**
@@ -350,7 +407,7 @@ if ( ! class_exists( 'UiChemy_Gutenberg_Composer' ) ) {
 			// lifted verbatim from raw_html so content filters never touched them.
 			foreach ( self::$footer_html as $tag ) {
 				if ( class_exists( 'UiChemy_Composer_Renderer' ) ) {
-					$tag = UiChemy_Composer_Renderer::decode_inline_code_blocks( $tag );
+					$tag = UiChemy_Composer_Renderer::l10n_script_html( UiChemy_Composer_Renderer::decode_inline_code_blocks( $tag ) );
 				}
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				echo "\n" . $tag . "\n";
@@ -362,7 +419,7 @@ if ( ! class_exists( 'UiChemy_Gutenberg_Composer' ) ) {
 				// (e.g. `&&` → `&#038;&#038;`), then prevent a literal "</script>"
 				// inside the JS from closing the tag early.
 				if ( class_exists( 'UiChemy_Composer_Renderer' ) ) {
-					$raw_js = UiChemy_Composer_Renderer::decode_code_entities( $raw_js );
+					$raw_js = UiChemy_Composer_Renderer::l10n_js( UiChemy_Composer_Renderer::decode_code_entities( $raw_js ), (string) $uid );
 					// Motion variables -> values preamble + property reads. Runs after
 					// the decode above so the declaration block's JSON is intact.
 					$raw_js = UiChemy_Composer_Renderer::compile_motion( $raw_js );

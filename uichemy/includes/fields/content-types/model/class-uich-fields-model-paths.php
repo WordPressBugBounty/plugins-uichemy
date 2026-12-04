@@ -124,6 +124,10 @@ class Uich_Fields_Model_Paths {
 	 */
 	public static function model_dir() {
 		$dir = WP_CONTENT_DIR . '/' . self::DIR_NAME;
+		if ( class_exists( 'Uich_Storage' ) ) {
+			// wp-content/uichemy/fields, or the old wp-content/uichemy-fields until it is moved.
+			$dir = Uich_Storage::pick( Uich_Storage::content_dir( 'fields' ), untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ) . '/' . self::DIR_NAME );
+		}
 
 		/**
 		 * Filter the model root directory.
@@ -182,10 +186,10 @@ class Uich_Fields_Model_Paths {
 		}
 
 		if ( ! is_string( $key ) ) {
-			return new WP_Error( 'uich_model_key_type', __( 'Definition key must be a string.', 'uichemy' ) );
+			return new WP_Error( 'uich_model_key_type', __( 'Definition key must be a string.', 'uichemy' ), array( 'status' => 400 ) );
 		}
 		if ( '' === $key ) {
-			return new WP_Error( 'uich_model_key_empty', __( 'Definition key cannot be empty.', 'uichemy' ) );
+			return new WP_Error( 'uich_model_key_empty', __( 'Definition key cannot be empty.', 'uichemy' ), array( 'status' => 400 ) );
 		}
 
 		// One expression covers `..`, `/`, `\`, a leading dot, whitespace, NUL bytes, unicode
@@ -193,7 +197,8 @@ class Uich_Fields_Model_Paths {
 		if ( ! preg_match( '/^[a-z0-9][a-z0-9_-]*$/', $key ) ) {
 			return new WP_Error(
 				'uich_model_key_charset',
-				__( 'Definition key may contain only lowercase letters, numbers, hyphens and underscores, and must start with a letter or number.', 'uichemy' )
+				__( 'Definition key may contain only lowercase letters, numbers, hyphens and underscores, and must start with a letter or number.', 'uichemy' ),
+				array( 'status' => 400 )
 			);
 		}
 
@@ -202,7 +207,8 @@ class Uich_Fields_Model_Paths {
 		if ( 'group_fields' === $kind && ( false !== strpos( $key, '__' ) || '_' === substr( $key, -1 ) ) ) {
 			return new WP_Error(
 				'uich_model_key_separator',
-				__( 'Field group key cannot contain a double underscore or end with an underscore.', 'uichemy' )
+				__( 'Field group key cannot contain a double underscore or end with an underscore.', 'uichemy' ),
+				array( 'status' => 400 )
 			);
 		}
 
@@ -214,7 +220,8 @@ class Uich_Fields_Model_Paths {
 					/* translators: 1: maximum length */
 					__( 'Definition key must be %1$d characters or fewer.', 'uichemy' ),
 					$max[ $kind ]
-				)
+				),
+				array( 'status' => 400 )
 			);
 		}
 
@@ -225,7 +232,8 @@ class Uich_Fields_Model_Paths {
 					/* translators: %s: the rejected key */
 					__( '"%s" cannot be used as a key because it is not a usable filename on every platform.', 'uichemy' ),
 					$key
-				)
+				),
+				array( 'status' => 400 )
 			);
 		}
 
@@ -241,7 +249,8 @@ class Uich_Fields_Model_Paths {
 					/* translators: %s: the rejected key */
 					__( '"%s" is reserved by WordPress and cannot be used as a key.', 'uichemy' ),
 					$key
-				)
+				),
+				array( 'status' => 400 )
 			);
 		}
 

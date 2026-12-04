@@ -628,6 +628,14 @@ if ( ! class_exists( 'Uich_CB_Revisions' ) ) {
 				return;
 			}
 
+			// The page's content just changed without a builder save. Advance the
+			// save token as a save would, so an editor tab opened before the
+			// restore gets the "newer version" conflict instead of writing over it.
+			// The token is not revisioned, so core's meta restore leaves it alone.
+			if ( metadata_exists( 'post', $post_id, Uich_CB_Content::META_SAVE_REV ) || Uich_CB_Content::is_enabled( $post_id ) ) {
+				Uich_CB_Content::advance_save_rev( $post_id );
+			}
+
 			// A revision from before the page was opened in the builder (the
 			// block editor page it was imported from) has no builder document:
 			// core has just restored its post_content and removed the builder

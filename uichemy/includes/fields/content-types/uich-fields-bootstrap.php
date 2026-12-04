@@ -125,6 +125,7 @@ Uich_Fields_Register::get_instance();
 $uich_fields_deferred = array(
 	'Uich_Fields_REST_Field_Groups' => '/class-uich-fields-rest-field-groups.php',
 	'Uich_Fields_REST_Bootstrap'    => '/class-uich-fields-rest-bootstrap.php',
+	'Uich_Fields_L10n_Switch'       => '/class-uich-fields-l10n-switch.php',
 	'Uich_Fields_Model_REST'        => '/model/class-uich-fields-model-rest.php',
 	'Uich_Fields_Import_Source'     => '/import/class-uich-fields-import-source.php',
 	'Uich_Fields_Import_ACF'        => '/import/class-uich-fields-import-acf.php',

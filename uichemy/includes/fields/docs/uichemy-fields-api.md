@@ -150,6 +150,10 @@ Nesting works: pass the sub-repeater's name to an inner `uich_repeater_has_next(
 call `uich_repeater_rewind()` only if you `break` out early. A repeater is also just an array:
 `foreach ( (array) uich_field_value( 'cast_members' ) as $row ) { … }`.
 
+A sub field with conditional logic (Pro) is checked row by row, against the other sub fields of the
+same row first and the group's fields after. In a row where its rules do not pass, the sub value is
+left out of the row, the same way a hidden top-level field reads as `null`.
+
 ## 6. Writing
 
 ### `uich_save_field_value( $selector, $value, $object_id = false )`
@@ -168,7 +172,9 @@ Pass values in the stored shape (attachment **ID** for image/file, array of IDs 
 real `bool` for true_false). The value runs through the same per-type sanitiser as the editor:
 numbers are clamped to `min`/`max`, unknown post/user/term IDs and out-of-choice values are
 rejected, repeater rows are truncated to `repeater_max_rows`, and disallowed URL protocols are
-dropped. A `page_link` also accepts a bare post ID and stores that post's permalink.
+dropped. A key in a repeater row that is not one of its sub fields is kept (cleaned like any text),
+so values written under a sub field that was later removed or renamed are not lost; reads return it
+unformatted. A `page_link` also accepts a bare post ID and stores that post's permalink.
 
 A non-empty value that the sanitiser reduces to nothing (an unknown choice, `'abc'` for a number, a
 `javascript:` URL, a non-existent ID) is **refused**: the call returns `false` and the previous value is

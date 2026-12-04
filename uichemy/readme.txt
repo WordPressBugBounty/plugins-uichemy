@@ -4,7 +4,7 @@ Tags: figma to wordpress, figma to elementor, figma to gutenberg, figma to brick
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.9.1
+Stable tag: 5.10.0
 License: GPLv3
 License URI: https://opensource.org/licenses/GPL-3.0
 
@@ -34,7 +34,7 @@ Not a screenshot of a design. Not an embed. Not a format only we can open. The m
 
 Rated 4.9 out of 5 and used by 90,000+ designers, freelancers and agencies.
 
-[Website](https://uichemy.com/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Pricing](https://uichemy.com/pricing/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Documentation](https://uichemy.com/docs/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Roadmap](https://roadmap.uichemy.com/) | [Facebook Community](https://www.facebook.com/groups/uichemy/) | [Official Community](https://wordpress.org/support/plugin/uichemy/) | [Premium Support](https://store.posimyth.com/helpdesk/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Video Tutorials](https://www.youtube.com/watch?v=m2R0Qo0ax4Y&list=PLFRO-irWzXaJ00ay82qZZ2T4etPCPh7er)
+[Website](https://uichemy.com/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Pricing](https://uichemy.com/pricing/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Documentation](https://uichemy.com/docs/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Roadmap](https://uichemy.com/roadmap/?product=composer) | [Facebook Community](https://www.facebook.com/groups/uichemy/) | [Official Community](https://wordpress.org/support/plugin/uichemy/) | [Premium Support](https://store.posimyth.com/helpdesk/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy) | [Video Tutorials](https://www.youtube.com/watch?v=m2R0Qo0ax4Y&list=PLFRO-irWzXaJ00ay82qZZ2T4etPCPh7er)
 
 ### See UiChemy in Action
 
@@ -147,6 +147,15 @@ Every other builder hands you a widget for each idea, and the one you need alway
 - **Agency Handover** : Role Manager, front end only handover, White Label, and one dashboard for every site
 - **Code Split Three Ways** : Site, page and section styles load separately, so only the code a page uses is served. POSIMYTH measures 90+ on Google PageSpeed in its own testing
 
+== 5. Multilingual ==
+
+Show your site in more than one language without a copy of every page. Each language gets its own address, such as /fr/, while the design stays one page: change the original and every language follows.
+
+- **Translate By Hand, Free** : Open a page in its language and click a text to change it, or edit every text in a list. A text you translate once is reused wherever it appears again
+- **AI Translation With UiChemy Pro** : Pages, posts, products, menus, templates and categories are translated in the background with your own AI connection, or with the AI tool you already use on your computer through the Local CLI
+- **Your Words Stay Yours** : A text a person edits is kept, a glossary keeps brand names and fixed terms, and style notes set the tone per language
+- **Search Ready** : Language tags, translated addresses and a language switcher for menus, blocks and shortcodes
+
 == Why Teams Move to UiChemy ==
 
 - **Ship In Hours, Not Weeks** : The rebuild step disappears, so the gap between an approved idea and a live page is an afternoon rather than a sprint
@@ -245,6 +254,18 @@ Yes. Connect and manage multiple WordPress domains from a single installation, w
 
 Plans are based on how much you build rather than which features you get. Compare them at [UiChemy Pricing](https://uichemy.com/pricing/?utm_source=wordpress&utm_medium=readmepage&utm_campaign=uichemy). Every plan carries a 14 day money back guarantee, so you can run it on a real project before committing.
 
+= How does Multilingual translate my site? =
+
+On the Free plan you translate by hand: open a page in its language and click a text, or type each text under Multilingual > Translations. With UiChemy Pro, texts are translated by AI in the background, through the AI connection you set up under Settings > Connectors or through the Local CLI. A text a person edited is never replaced unless you choose Translate again.
+
+= Can I use Multilingual with WPML, Polylang or TranslatePress? =
+
+Run one translation plugin at a time. While WPML, Polylang, TranslatePress, Weglot, qTranslate-XT, Bogo, Falang, Linguise, ConveyThis or MultilingualPress is active, UiChemy Multilingual switches itself off and its screen names the plugin. Your translations are kept: deactivate the other plugin and Multilingual starts again.
+
+= What does Multilingual send to the AI service? =
+
+Only the texts to translate, with your glossary and style notes. Visitor data is never sent. See External Services below.
+
 = How do I report a security vulnerability? =
 
 Through the Patchstack Vulnerability Disclosure Program.
@@ -252,7 +273,7 @@ Through the Patchstack Vulnerability Disclosure Program.
 
 = Where do I request features or see what is coming? =
 
-The roadmap is public at [roadmap.uichemy.com](https://roadmap.uichemy.com/). Submit requests, upvote existing ones, and track releases. The POSIMYTH team reviews and prioritises community requests each release cycle.
+The roadmap is public at [uichemy.com/roadmap](https://uichemy.com/roadmap/?product=composer). Submit requests, upvote existing ones, and track releases. The POSIMYTH team reviews and prioritises community requests each release cycle.
 
 = What support is available? =
 
@@ -270,7 +291,19 @@ Community support on [WordPress.org](https://wordpress.org/support/plugin/uichem
 
 == Changelog ==
 
-### View full changelog and upcoming features: [roadmap.uichemy.com](https://roadmap.uichemy.com/)
+### View full changelog and upcoming features: [uichemy.com/roadmap](https://uichemy.com/roadmap/?product=composer)
+
+= 5.10.0 = 4 December 2026
+- Added: Multilingual feature to translate your site into other languages.
+- Improved: Custom Fields repeaters, labels and Trash view.
+- Improved: Agent Ready stock checks and home page Markdown file.
+- Improved: Security for templates, loops, forms and hidden posts.
+- Improved: Page editor text easier to read in light and dark themes.
+- Fixed: Page editor leaving the page when a script redirects.
+- Fixed: Imported pages changing live before you click Update.
+- Fixed: Theme colours missing in the Composer block editor view.
+- Fixed: Loop pagination and Load more in custom loop layouts.
+- Fixed: Various minor bugs and design improvements.
 
 = 5.9.1 = 2 December 2026
 - Added: Unread form submissions count in the dashboard sidebar.
@@ -669,3 +702,10 @@ This plugin connects to the following external services:
 
 **Google Fonts** : The same "Add library" catalog offers a list of Google Fonts. Choosing one adds a `fonts.googleapis.com` stylesheet URL to that widget's assets, so visitors to the published page load the font from Google. Nothing is requested until you add a font, and you can remove the URL at any time.
 [Google Privacy Policy](https://policies.google.com/privacy) | [Google Terms](https://policies.google.com/terms)
+
+**AI service you choose (Multilingual, UiChemy Pro)** : When AI translation is on, the texts of your pages, posts, products, menus, templates and categories, with your glossary and style notes, are sent to the AI provider you connected under Settings > Connectors (for example OpenAI, Anthropic or Google), to be translated. Nothing is sent until you set up that connection and start a translation. Visitor data is never sent. Each provider's own privacy policy and terms apply.
+
+**Local CLI (Multilingual, UiChemy Pro)** : When you choose the Local CLI, your browser passes the texts to translate to the UiChemy Agent Bridge running on your own computer (localhost), which hands them to the AI tool you signed in to there (Claude Code, Codex, Gemini CLI or OpenCode). That tool's own provider terms apply.
+
+**WordPress.org language packs** : When you add a language, WordPress downloads its translation files for WordPress core and your plugins and themes from WordPress.org, as it does under Settings > General.
+[WordPress.org Privacy Policy](https://wordpress.org/about/privacy/)

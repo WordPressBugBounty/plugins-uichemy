@@ -21,6 +21,9 @@
 	'use strict';
 
 	var ROW = '.uich-gf-field-row';
+	// One repeater row (server-rendered or design-system) and the sub field cells inside it.
+	var REP_ROW = '.uich-gf-repeater-row, .uich-gf-ds-rep__row';
+	var SUB = '[data-uich-sub-field]';
 
 	/**
 	 * PHP's empty() semantics, which are NOT JavaScript's.
@@ -320,29 +323,66 @@
 		return values;
 	}
 
+	/**
+	 * The values a repeater sub field's rule is checked against: the group's fields, then the sub
+	 * fields of each enclosing row from the outside in, so a sibling in the same row wins over a
+	 * field of the same name further out. Mirrors uich_repeater_hide_conditional_sub_values().
+	 *
+	 * @param {jQuery} $cell  Sub field cell.
+	 * @param {Object} values Group values from collectValues().
+	 * @return {Object}
+	 */
+	function rowValues( $cell, values ) {
+		var out = $.extend( {}, values );
+		$cell.parents( REP_ROW ).get().reverse().forEach( function ( row ) {
+			$( row ).find( SUB ).each( function () {
+				var $sub = $( this );
+				// Only the cells of this row, not the cells of a repeater nested in it.
+				if ( $sub.closest( REP_ROW )[ 0 ] === row ) {
+					out[ $sub.attr( 'data-uich-sub-field' ) ] = readValue( $sub );
+				}
+			} );
+		} );
+		return out;
+	}
+
+	/**
+	 * Show or hide one field row or sub field cell.
+	 *
+	 * @param {jQuery} $el    Element carrying data-uich-cond.
+	 * @param {Object} values Values the rule is checked against.
+	 */
+	function toggle( $el, values ) {
+		var cl;
+		try {
+			cl = JSON.parse( $el.attr( 'data-uich-cond' ) || 'null' );
+		} catch ( e ) {
+			return; // Malformed rule: leave the field visible rather than hiding it wrongly.
+		}
+		var visible = evaluate( cl, values );
+		$el.toggleClass( 'uich-gf-cond-hidden', ! visible );
+		// aria-hidden alone would leave the control tabbable; the class sets display:none, and
+		// disabling is deliberately NOT done — a disabled input is omitted from $_POST, which
+		// would wipe a stored value the moment an unrelated field changed.
+		$el.attr( 'aria-hidden', visible ? null : 'true' );
+	}
+
 	function apply( $scope ) {
 		var values = collectValues( $scope );
 		$scope.find( ROW + '[data-uich-cond]' ).each( function () {
-			var $row = $( this );
-			var cl;
-			try {
-				cl = JSON.parse( $row.attr( 'data-uich-cond' ) || 'null' );
-			} catch ( e ) {
-				return; // Malformed rule: leave the field visible rather than hiding it wrongly.
-			}
-			var visible = evaluate( cl, values );
-			$row.toggleClass( 'uich-gf-cond-hidden', ! visible );
-			// aria-hidden alone would leave the control tabbable; the class sets display:none, and
-			// disabling is deliberately NOT done — a disabled input is omitted from $_POST, which
-			// would wipe a stored value the moment an unrelated field changed.
-			$row.attr( 'aria-hidden', visible ? null : 'true' );
+			toggle( $( this ), values );
+		} );
+		// Repeater sub fields: each row on its own.
+		$scope.find( SUB + '[data-uich-cond]' ).each( function () {
+			var $cell = $( this );
+			toggle( $cell, rowValues( $cell, values ) );
 		} );
 	}
 
 	function scopes() {
 		var $s = $( '.uich-gf-metabox' );
 		return $s.length ? $s : $( 'form' ).filter( function () {
-			return $( this ).find( ROW + '[data-uich-cond]' ).length > 0;
+			return $( this ).find( ROW + '[data-uich-cond], ' + SUB + '[data-uich-cond]' ).length > 0;
 		} );
 	}
 

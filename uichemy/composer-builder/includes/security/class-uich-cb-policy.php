@@ -132,8 +132,9 @@ if ( ! class_exists( 'Uich_CB_Policy' ) ) {
 			if ( is_wp_error( $response ) || ! $request instanceof WP_REST_Request ) {
 				return $response;
 			}
-			$prefix = '/' . Uich_CB_Rest::NS . Uich_CB_Rest::BASE . '/';
-			if ( 0 !== strpos( $request->get_route(), $prefix ) || ! is_user_logged_in() || self::role_allows() ) {
+			// Routes match case-insensitively, so the prefix is compared that way too.
+			$prefix = strtolower( '/' . Uich_CB_Rest::NS . Uich_CB_Rest::BASE . '/' );
+			if ( 0 !== strpos( strtolower( (string) $request->get_route() ), $prefix ) || ! is_user_logged_in() || self::role_allows() ) {
 				return $response;
 			}
 			return Uich_CB_Rest::error( 'uich_cb_role_no_access', __( 'Your role does not have access to the UiChemy editor.', 'uichemy' ), 403 );

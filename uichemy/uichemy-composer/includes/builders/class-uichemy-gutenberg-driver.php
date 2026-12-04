@@ -169,6 +169,8 @@ if ( ! class_exists( 'UiChemy_Gutenberg_Driver' ) ) {
 				return $post;
 			}
 
+			$sections = $this->guard_sections( (int) $post->ID, 'content', 'gutenberg', $sections, (string) $post->post_content );
+
 			$keep = array();
 			foreach ( $sections as $section ) {
 				if ( is_array( $section ) && ! empty( $section['uid'] ) ) {

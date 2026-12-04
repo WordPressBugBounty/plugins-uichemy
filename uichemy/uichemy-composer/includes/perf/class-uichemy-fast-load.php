@@ -2116,7 +2116,7 @@ if ( ! class_exists( 'UiChemy_Fast_Load' ) ) {
 
 					$js = (string) ( $settings['raw_js'] ?? '' );
 					if ( $trusted && 'head' === $js_placement && '' !== trim( $js ) && ! self::is_js_in_head( $uid ) && class_exists( 'UiChemy_Composer_Renderer' ) ) {
-						$runtime = UiChemy_Composer_Renderer::elementor_js_runtime( $js, $uid );
+						$runtime = UiChemy_Composer_Renderer::elementor_js_runtime( UiChemy_Composer_Renderer::l10n_js( $js, (string) $uid, (int) $post_id ), $uid );
 						if ( '' !== $runtime ) {
 							self::$head_js_uids[ $uid ] = true;
 							// The DOM does not exist yet in <head>: run once it does (this is

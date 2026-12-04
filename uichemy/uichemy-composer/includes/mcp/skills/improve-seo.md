@@ -1,5 +1,7 @@
 # Improve SEO
 
+> **Asked to make the site agent ready, AI-friendly or to optimise AEO?** Go straight to **section 9 (AEO - Agent Ready)** and follow its playbook; the SEO sections before it are only needed where its audit points at them.
+
 You were called because the user wants a site (or a page) to do better in search and in AI answers: titles and descriptions, social previews, structured data, site structure, redirects, crawling. This skill is the order to do it in and the rules that keep it clean.
 
 Everything below uses two abilities: **`uichemy-composer/seo`** (audits, site settings, schema templates, redirects, crawling, permalinks) and **`uichemy-composer/page`** (the page's own head code, where its SEO tags live). Check exact parameters with `get-ability-info` before calling.
@@ -175,11 +177,25 @@ Search engines and AI answers favour content that clearly comes from people who 
 
 **Use this section when the user asks to "make my site agent ready", "optimise my AEO", "make the site AI-friendly" or similar.** Follow the seven steps below in order. AEO is how well AI assistants (ChatGPT, Claude, Gemini, Perplexity) find, read, quote and use the site.
 
-**Agent Ready** (UiChemy > Agent Ready, also Settings > Features) does all of it. It is **off by default**, and switching it on is the site owner's choice: if `AgentReady::listSettings()` shows it off, explain what it adds and ask them to turn it on; don't do it yourself. Clear titles, descriptions, schema and real facts (sections 2–8) help AI answers too, so fix those when the audit points at them.
+**Agent Ready** (UiChemy > Agent Ready, also Settings > Features) does all of it. Clear titles, descriptions, schema and real facts (sections 2–8) help AI answers too, so fix those when the audit points at them. If another plugin also publishes agent files (Elementor 4's "Agents Ready" adds its own robots.txt block, llms.txt and `.md` pages), tell the owner that two sets conflict and suggest switching one off; don't switch the other plugin yourself.
+
+**Start with `AgentReady::listSettings()`.** Its `enabled` is the master switch. When it is `false` (Agent Ready is off by default), only `listSettings` and `updateSettings` exist: don't call any other `AgentReady` method in that script, or the whole script is refused. Turning it on publishes llms.txt, Markdown pages and browser AI tools, so ask the user first; this is the one question you ask before scanning. On their yes, call `AgentReady::updateSettings(values: {enabled: true})`; every other method is there from your next `execute` call.
+
+**Finish the job, in three groups:**
+1. **Do it yourself:** everything in the steps below that isn't marked "ask first": the settings, llms.txt text, Markdown pages, forms on "confirm", the audit and its fixes.
+2. **Ask first,** after you have scanned the site, in one short question for all of them, then do what the user approves:
+   - turning Agent Ready on (asked on its own, before the scan, when it is off);
+   - allowing AI training (`discovery.content_signal.ai_train`) or blocking a specific agent;
+   - building the WebMCP tools you planned (step 4);
+   - setting a form to "submit" (step 5);
+   - adding the "Copy page" menu (step 6).
+3. **Only the owner can do these:** list them at the end, in the report. Agents can't make these changes:
+   - real business facts (hours, locations, contacts) in Agent Ready > Setup;
+   - the **Let AI press Send** switch (`mcp.writes.enabled`). Read its state from `listSettings`. If it is already `true`, report it as on; if it is `false` and the user wants AI to send forms, ask them to switch it on in Agent Ready > Setup, step 5.
 
 | Task | `AgentReady::` methods (check parameters with `search`) |
 |---|---|
-| Every setting | `listSettings` (values and defaults), `updateSettings(values: …)`: send only the keys you change; lists replace the stored list |
+| Master switch and every setting | `listSettings` (`enabled`, values and defaults), `updateSettings(values: …)`: `{enabled: true}` turns Agent Ready on; send only the keys you change; lists replace the stored list |
 | `/llms.txt` | `getLlms`, `patchLlms(edits)`, `updateLlms(text)`, `updateLlms(mode: "generated")` |
 | A page's Markdown (`page.md`) | `getPageMd(post_id \| url)`, `patchPageMd(post_id, edits)`, `updatePageMd(post_id, markdown)` (empty = automatic again) |
 | Forms for AI | `listForms`, `updateForm(page_id, form_key, mode, tool, description)` |
@@ -206,7 +222,7 @@ A patch is a list of literal `{find, replace}` pairs; if any `find` is missing, 
 ### Step 3: Markdown pages for every public page
 
 - `agent_pages.enabled` and `agent_pages.md_urls` on. `agent_pages.post_types`: empty means every public type; when it lists types, include every type with real content (pages, posts, products, custom post types). Keep `agent_pages.archives.post_type` and `.taxonomy` on.
-- `agent_pages.exclude_patterns`: leave out personal or empty paths (`/cart/*`, `/checkout/*`, `/my-account/*`, thank-you pages). Members-only, private, draft and password-protected content is never shared.
+- `agent_pages.exclude_patterns`: leave out personal or empty paths (`/cart/*`, `/checkout/*`, `/my-account/*`, thank-you pages), including pages left behind by a plugin that is no longer active (Shop, Cart and Checkout with WooCommerce off), and obvious test pages. Members-only, private, draft and password-protected content is never shared.
 - Spot-check with `getPageMd`: the home page, each key page, one item of every post type (including custom post types) and a page with dynamic content (Twig loops, custom fields). Each should read well as plain text: real headings, facts in words, no menus or cookie text. Fix the page itself first; write a copy (`patchPageMd` / `updatePageMd`) only when the automatic one reads badly.
 
 ### Step 4: WebMCP tools (plan now, ask, build last)
@@ -225,7 +241,7 @@ AI running in a visitor's browser can use the site's tools. `mcp.enabled` (Brows
 - `discovery.webmcp.forms` on. `AgentReady::listForms()` lists every UiChemy form with its mode for AI.
 - For each form a visitor would want help with (contact, booking, quote, newsletter), call `updateForm`: a clear `tool` name (`book_table`), a one-line `description` of when to use it, and a mode:
   - `"confirm"` (default): AI fills it in and the visitor presses Send.
-  - `"submit"`: AI sends it by itself. Only works while the owner has switched on **Let AI press Send** in Agent Ready (`mcp.writes`). Agents can't change that switch; ask the owner to turn it on if they want this.
+  - `"submit"`: AI sends it by itself (ask first). It works only while **Let AI press Send** (`mcp.writes.enabled`) is on. If `listSettings` shows it on, say so; if it's off, ask the owner to switch it on. Agents can't change that switch.
 - Make forms easy for AI: a `<label for>` (or `aria-label`) on every field, the right input `type` (`email`, `tel`, `date`, `number`), `required` where it is, `<option value>`s on selects (see the `dynamic-loops-and-forms` skill). Changing a form's fields later switches it off for AI until it is set again.
 - `mcp.inbox.enabled` adds "Send a contact request" (bookings, enquiries, quotes, call-backs) for sites without a fitting form.
 
@@ -241,13 +257,16 @@ The dropdown next to a page title (Copy page, View as Markdown, Open in ChatGPT,
   - pages whose title or address says docs, guide, help or FAQ.
   Note each one's single theme-builder template, if it has one.
 - **Ask** the user, listing what you found: "Add a 'Copy page' menu to the right of the title on these?" Add it only where they say yes.
-- **Add it** as the **`ai-page-actions`** part of this skill describes: the block once site-wide, then the placeholder on the title row of the single template (or each page), styled like the site.
+- **Add it** as the **`ai-page-actions`** part of this skill describes; read it with `ReadSkill::call(name: "improve-seo", part: "ai-page-actions")`. Add the block once site-wide, then the placeholder on the title row of the single template (or each page), styled like the site. If the post type has no single template, add it page by page, or ask whether to create one (`ThemeBuilder::create(type: "single")`).
 
 ### Step 7: Audit and report
 
-- `AgentReady::audit(refresh: true)` checks the live site as a logged-out AI agent and scores it 0–100; each check says what it saw and how to fix it. Fix the `fail`s, then the `warn`s you can, and run it again.
-- Open `/llms.txt` and a few `page.md` addresses yourself, as an agent would.
-- Report the score, what you changed, and what only the owner can do: real business facts, turning on **Let AI press Send**, approving more tools, and any SEO fixes the audit names.
+- `AgentReady::audit(refresh: true)` checks the live site as a logged-out AI agent and scores it 0–100; each check says what it saw and how to fix it. Fix the `fail`s, then the `warn`s you can, and run it again. (This is the Agent Ready score; `Audit::run()` is the general build audit, not this.)
+- Read what agents get with `AgentReady::getLlms()` and `AgentReady::getPageMd(…)` (scripts can't fetch URLs), or open `/llms.txt` and a few `page.md` addresses if you can browse.
+- Report in the three groups:
+  - the score and what you changed;
+  - what is waiting for the user's OK;
+  - what only the owner can do: business facts, **Let AI press Send** (say whether it is on), and any audit finding you couldn't fix.
 
 ---
 

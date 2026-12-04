@@ -20,13 +20,26 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 	 */
 	class Uich_SEO_Redirects {
 
-		const DB_VERSION = '1';
+		const DB_VERSION = '2'; // 2: 404 rows keyed by url_hash (full address), not the first 191 characters.
 		const DB_OPTION  = 'uichemy_seo_db_ver';
 		const TYPES      = array( 301, 302, 307, 410, 451 );
 		const ORIGINS    = array( 'manual', 'slug-change', 'trash', 'import', 'agent', '404', 'page' );
 
 		/** 404 rows kept (LRU). */
 		const CAP_404 = 500;
+
+		/**
+		 * New 404 addresses logged per minute, at most (filter `uichemy_seo_404_rate`). A
+		 * repeat of an address already logged always counts its hit. QA 14ynqxzg1k3: a
+		 * stream of random addresses cost four queries each and pushed the real rows out.
+		 */
+		const RATE_404 = 30;
+
+		/** Option (autoloaded): this minute's count of new 404 rows, "YmdHi:count". */
+		const RATE_OPTION = 'uichemy_seo_404_rate';
+
+		/** The 404 log is trimmed to its cap once every this many new rows, not on each one. */
+		const TRIM_EVERY = 25;
 
 		/** @var bool Flushes are deferred (CSV import). */
 		private static $bulk = false;
@@ -104,6 +117,10 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 		public static function init() {
 			add_filter( 'wpmu_drop_tables', array( __CLASS__, 'drop_site_tables' ), 10, 2 );
 			add_action( 'init', array( __CLASS__, 'maybe_install' ), 5 );
+			if ( is_multisite() ) {
+				// A new network site gets its tables now, not on its first page load.
+				add_action( 'wp_initialize_site', array( __CLASS__, 'install_site' ), 20, 1 );
+			}
 			add_action( 'template_redirect', array( __CLASS__, 'catch_request' ), 0 );
 			add_action( 'template_redirect', array( __CLASS__, 'capture_404' ), 99 );
 
@@ -126,6 +143,32 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 		// ------------------------------------------------------------------
 		// Schema
 		// ------------------------------------------------------------------
+
+		/**
+		 * Whether this site's tables are installed (the stored version is current). A site
+		 * WordPress is still creating has none yet: its first posts are written before any
+		 * `init` of that site.
+		 *
+		 * @return bool
+		 */
+		private static function installed() {
+			return self::DB_VERSION === get_option( self::DB_OPTION );
+		}
+
+		/**
+		 * `wp_initialize_site` (20, after WordPress filled the new site): its tables.
+		 *
+		 * @param WP_Site $site New site.
+		 * @return void
+		 */
+		public static function install_site( $site ) {
+			if ( ! is_object( $site ) || empty( $site->blog_id ) ) {
+				return;
+			}
+			switch_to_blog( (int) $site->blog_id );
+			self::maybe_install();
+			restore_current_blog();
+		}
 
 		/**
 		 * Create / upgrade the tables when the stored version differs.
@@ -161,20 +204,61 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
   KEY post_id (post_id)
 ) $charset;"
 			);
+			self::upgrade_404_key( $t['nf'] );
 			dbDelta(
 				"CREATE TABLE {$t['nf']} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   url varchar(255) NOT NULL DEFAULT '',
+  url_hash char(32) NOT NULL DEFAULT '',
   hits bigint(20) unsigned NOT NULL DEFAULT 1,
   last_seen datetime NOT NULL,
   referrer text NULL,
   ignored tinyint(1) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY  (id),
-  UNIQUE KEY url (url(191)),
+  UNIQUE KEY url_hash (url_hash),
+  KEY url (url(191)),
   KEY last_seen (last_seen)
 ) $charset;"
 			);
 			update_option( self::DB_OPTION, self::DB_VERSION, true );
+		}
+
+		/**
+		 * Version 1 to 2: the 404 log was unique on the first 191 characters of the address, so
+		 * long addresses that start the same way were one row. Each row gets the MD5 of its full
+		 * address (url_hash), unique, and `url` keeps a plain index for lookups. dbDelta() cannot
+		 * turn a unique key into a plain one, so this runs first. Rows unique on their first 191
+		 * characters are unique on the whole address too, so the new key cannot collide.
+		 *
+		 * @param string $table 404 table.
+		 * @return void
+		 */
+		private static function upgrade_404_key( $table ) {
+			global $wpdb;
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table name from $wpdb->prefix.
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) !== $table ) {
+				return; // New install: dbDelta() creates it.
+			}
+			if ( ! $wpdb->get_var( "SHOW COLUMNS FROM `{$table}` LIKE 'url_hash'" ) ) {
+				$wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN url_hash char(32) NOT NULL DEFAULT '' AFTER url" );
+			}
+			$wpdb->query( "UPDATE `{$table}` SET url_hash = MD5(url) WHERE url_hash = ''" );
+			$keys = (array) $wpdb->get_results( "SHOW INDEX FROM `{$table}`", ARRAY_A );
+			$have = array();
+			foreach ( $keys as $key ) {
+				$have[ (string) $key['Key_name'] ] = 0 === (int) $key['Non_unique'];
+			}
+			if ( ! empty( $have['url'] ) ) {
+				$wpdb->query( "ALTER TABLE `{$table}` DROP INDEX url" );
+				unset( $have['url'] );
+			}
+			if ( ! isset( $have['url_hash'] ) ) {
+				$wpdb->query( "ALTER TABLE `{$table}` ADD UNIQUE KEY url_hash (url_hash)" );
+			}
+			if ( ! isset( $have['url'] ) ) {
+				$wpdb->query( "ALTER TABLE `{$table}` ADD KEY url (url(191))" );
+			}
+			// phpcs:enable
 		}
 
 		// ------------------------------------------------------------------
@@ -287,8 +371,9 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 			// An automatic row never hides a live page that now lives at this address, and
 			// neither does another post's "Redirect this URL" row: a post may share a slug
 			// with a page (slugs are unique per post type only), and its own redirect must
-			// not take over that page's address.
-			if ( $row && isset( $row->origin ) && is_singular() ) {
+			// not take over that page's address. The posts page and the WooCommerce shop are
+			// pages too, though not singular views.
+			if ( $row && isset( $row->origin ) && ( is_singular() || is_home() || ( function_exists( 'is_shop' ) && is_shop() ) ) ) {
 				$live = get_queried_object();
 				if ( $live instanceof WP_Post && 'publish' === $live->post_status && self::normalize( get_permalink( $live ) ) === $path ) {
 					if ( self::is_auto_row( $row ) ) {
@@ -686,19 +771,64 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 			if ( preg_match( '#\.(ico|png|jpe?g|gif|svg|webp|avif|bmp|css|js|mjs|map|json|woff2?|ttf|otf|eot|php\d?|phtml|asp|aspx|cgi|env|ini|log|sql|bak|zip|gz|tar|rar|txt|xml)$#i', $path ) ) {
 				return;
 			}
+			if ( ! self::installed() ) {
+				return; // Tables not at this version yet (maybe_install() runs on `init`).
+			}
 			global $wpdb;
-			$t   = self::tables();
-			$ref = isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-			$now = current_time( 'mysql', true );
+			$t    = self::tables();
+			$ref  = isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$now  = current_time( 'mysql', true );
+			$hash = md5( $path );
+			if ( ! self::rate_left() ) {
+				// Over this minute's budget of new addresses: a hit on an address already logged
+				// still counts (one query), a new address is not logged.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "UPDATE {$t['nf']} SET hits = hits + 1, last_seen = %s WHERE url_hash = %s", $now, $hash ) );
+				return;
+			}
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$affected = $wpdb->query( $wpdb->prepare( "INSERT INTO {$t['nf']} (url, hits, last_seen, referrer) VALUES (%s, 1, %s, %s) ON DUPLICATE KEY UPDATE hits = hits + 1, last_seen = VALUES(last_seen), referrer = IF(VALUES(referrer) = '', referrer, VALUES(referrer))", $path, $now, $ref ) );
+			$affected = $wpdb->query( $wpdb->prepare( "INSERT INTO {$t['nf']} (url, url_hash, hits, last_seen, referrer) VALUES (%s, %s, 1, %s, %s) ON DUPLICATE KEY UPDATE hits = hits + 1, last_seen = VALUES(last_seen), referrer = IF(VALUES(referrer) = '', referrer, VALUES(referrer))", $path, $hash, $now, $ref ) );
 			if ( 1 === (int) $affected ) {
-				self::trim_404s();
+				// A new row: counted against the budget; the log is trimmed every TRIM_EVERY new rows.
+				self::rate_spend();
+				if ( 0 === (int) $wpdb->insert_id % self::TRIM_EVERY ) {
+					self::trim_404s();
+				}
 			}
 		}
 
 		/**
-		 * LRU eviction: keep the most recently seen CAP rows.
+		 * Whether this minute's budget of new 404 rows has room. Read from the autoloaded option
+		 * (no query).
+		 *
+		 * @return bool
+		 */
+		private static function rate_left() {
+			$max = (int) apply_filters( 'uichemy_seo_404_rate', self::RATE_404 );
+			if ( $max <= 0 ) {
+				return false;
+			}
+			$now   = gmdate( 'YmdHi' );
+			$state = explode( ':', (string) get_option( self::RATE_OPTION, '' ) );
+			return ! ( isset( $state[1] ) && $now === $state[0] && (int) $state[1] >= $max );
+		}
+
+		/**
+		 * Count one new 404 row against this minute's budget.
+		 *
+		 * @return void
+		 */
+		private static function rate_spend() {
+			$now   = gmdate( 'YmdHi' );
+			$state = explode( ':', (string) get_option( self::RATE_OPTION, '' ) );
+			$n     = ( isset( $state[1] ) && $now === $state[0] ) ? (int) $state[1] : 0;
+			update_option( self::RATE_OPTION, $now . ':' . ( $n + 1 ), true );
+		}
+
+		/**
+		 * Eviction down to CAP rows: addresses seen once, oldest first, then the rest by age.
+		 * Run every TRIM_EVERY new rows (capture_404()), so the log may hold up to
+		 * TRIM_EVERY - 1 rows over the cap between two runs.
 		 *
 		 * @return void
 		 */
@@ -710,8 +840,10 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 			if ( $n <= $cap ) {
 				return;
 			}
+			// Addresses seen once go first (oldest first), so a burst of random addresses does not
+			// push out the ones visitors keep reaching.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t['nf']} ORDER BY last_seen ASC, id ASC LIMIT %d", $n - $cap ) );
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t['nf']} ORDER BY ( hits > 1 ) ASC, last_seen ASC, id ASC LIMIT %d", $n - $cap ) );
 			if ( $ids ) {
 				$ids = implode( ',', array_map( 'intval', $ids ) );
 				$wpdb->query( "DELETE FROM {$t['nf']} WHERE id IN ($ids)" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -931,7 +1063,7 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 		 * @return void
 		 */
 		public static function claim_path( $post_id, $post ) {
-			if ( ! self::watchable( $post ) ) {
+			if ( ! self::watchable( $post ) || ! self::installed() ) {
 				return;
 			}
 			$path = self::normalize( get_permalink( $post ) );
@@ -1143,7 +1275,7 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 		public static function rekey_page_row( $post_id ) {
 			// Only a published post has a lasting address; a trashed one keeps the row
 			// at the address it had, so that address goes on redirecting.
-			if ( wp_is_post_revision( $post_id ) || 'publish' !== get_post_status( $post_id ) ) {
+			if ( wp_is_post_revision( $post_id ) || 'publish' !== get_post_status( $post_id ) || ! self::installed() ) {
 				return;
 			}
 			$own = self::page_row( $post_id );
@@ -1682,7 +1814,7 @@ if ( ! class_exists( 'Uich_SEO_Redirects' ) ) {
 		public static function forget_404( $path ) {
 			global $wpdb;
 			$t = self::tables();
-			$wpdb->delete( $t['nf'], array( 'url' => self::normalize( $path ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->delete( $t['nf'], array( 'url' => self::normalize( $path ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- `url` index (version 2: a plain index, url_hash is the unique key).
 		}
 	}
 }

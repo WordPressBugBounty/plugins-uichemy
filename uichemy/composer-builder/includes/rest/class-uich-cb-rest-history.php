@@ -232,6 +232,9 @@ if ( ! class_exists( 'Uich_CB_Rest_History' ) ) {
 				array(
 					'id'       => $post_id,
 					'restored' => (int) $revision->ID,
+					// The restore advanced the save token; the caller sends this
+					// back with its next save.
+					'rev'      => Uich_CB_Content::get_save_rev( $post_id ),
 					'document' => (object) Uich_CB_Content::for_json( Uich_CB_Content::get_cb_content( $post_id ) ),
 					'settings' => (object) Uich_CB_Content::get_cb_settings( $post_id ),
 				)

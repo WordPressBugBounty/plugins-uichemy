@@ -227,6 +227,8 @@ if ( ! class_exists( 'UiChemy_Elementor_Driver' ) ) {
 				return $elements;
 			}
 
+			$sections = $this->guard_sections( $post_id, 'content', 'elementor', $sections, $elements );
+
 			$keep = array();
 			foreach ( $sections as $section ) {
 				if ( is_array( $section ) && ! empty( $section['uid'] ) ) {

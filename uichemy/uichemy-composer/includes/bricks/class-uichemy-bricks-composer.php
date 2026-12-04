@@ -253,7 +253,14 @@ class UiChemy_Bricks_Composer extends \Bricks\Element {
 		$is_builder_context = ! $this->is_frontend
 			|| ( function_exists( 'bricks_is_builder_call' ) && bricks_is_builder_call() );
 
-		$raw_js          = isset( $settings['raw_js'] ) ? (string) $settings['raw_js'] : '';
+		$raw_js = isset( $settings['raw_js'] ) ? (string) $settings['raw_js'] : '';
+		// Section JS is code: printed only when the document's author and last editor
+		// hold unfiltered_html - the rule every Composer code path uses
+		// (Uich_Dynamic::author_trusted(), as the block and the widget do).
+		if ( '' !== $raw_js && ! ( class_exists( 'Uich_Dynamic' ) && Uich_Dynamic::author_trusted() ) ) {
+			$raw_js = '';
+			unset( $settings['raw_js'] );
+		}
 		$render_settings = $settings;
 		if ( ! $is_builder_context ) {
 			// Front end only: raw_js is injected once via wp_footer below (after

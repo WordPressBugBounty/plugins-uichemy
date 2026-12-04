@@ -77,15 +77,12 @@ if ( ! class_exists( 'Uich_SEO_Sections' ) ) {
 		 * @return array
 		 */
 		private static function from_cb_document( $post, $kind ) {
-			if ( ! class_exists( 'Uich_CB_Content' ) || ! Uich_CB_Content::is_enabled( $post->ID ) ) {
-				return array();
-			}
-			$fields = Uich_CB_Content::get_cb_content_fields( $post->ID );
-			$html   = isset( $fields['html'] ) ? (string) $fields['html'] : '';
+			$section = class_exists( 'Uich_CB_Content' ) ? Uich_CB_Content::page_section( $post->ID ) : null;
+			$html    = $section ? $section['settings']['raw_html'] : '';
 			if ( '' === trim( $html ) ) {
 				return array();
 			}
-			$uid = 'uich-cb-page';
+			$uid = $section['uid'];
 			if ( 'instance' === $kind ) {
 				$html = self::render_twig( $html, $post, $uid );
 			}

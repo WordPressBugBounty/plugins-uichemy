@@ -35,7 +35,9 @@ if ( ! class_exists( 'Uich_CB_Code_Files' ) ) {
 	final class Uich_CB_Code_Files {
 
 		/**
-		 * Folder name under wp-content (or uploads).
+		 * The folder's old name under wp-content (or uploads). It now lives in
+		 * wp-content/uichemy/composer (Uich_Storage); sites that had the old folder keep using it
+		 * until it is moved.
 		 */
 		const DIRNAME = 'uichemy-composer';
 
@@ -92,7 +94,7 @@ if ( ! class_exists( 'Uich_CB_Code_Files' ) ) {
 		}
 
 		/**
-		 * The folder's URL path (`/wp-content/uichemy-composer/`) — what a
+		 * The folder's URL path (`/wp-content/uichemy/composer/`) — what a
 		 * reference in page code contains, however the host is written.
 		 *
 		 * @return string
@@ -114,6 +116,27 @@ if ( ! class_exists( 'Uich_CB_Code_Files' ) ) {
 		 * @return array<int,array{dir:string,url:string}>
 		 */
 		private static function candidates() {
+			if ( class_exists( 'Uich_Storage' ) ) {
+				// wp-content/uichemy/composer, or the old wp-content/uichemy-composer until it is moved.
+				$out   = array();
+				$old   = untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ) . '/' . self::DIRNAME;
+				$dir   = Uich_Storage::pick( Uich_Storage::content_dir( 'composer' ), $old );
+				$out[] = array(
+					'dir' => trailingslashit( $dir ),
+					'url' => trailingslashit( $dir === $old ? trailingslashit( content_url() ) . self::DIRNAME : Uich_Storage::content_url( 'composer' ) ),
+				);
+				$up = Uich_Storage::uploads_dir( 'composer' );
+				if ( '' !== $up ) {
+					$up_old = dirname( dirname( $up ) ) . '/' . self::DIRNAME;
+					$dir    = Uich_Storage::pick( $up, $up_old );
+					$out[]  = array(
+						'dir' => trailingslashit( $dir ),
+						'url' => trailingslashit( $dir === $up_old ? trailingslashit( dirname( Uich_Storage::uploads_url() ) ) . self::DIRNAME : Uich_Storage::uploads_url( 'composer' ) ),
+					);
+				}
+				return $out;
+			}
+
 			$out = array(
 				array(
 					'dir' => trailingslashit( WP_CONTENT_DIR ) . self::DIRNAME . '/',

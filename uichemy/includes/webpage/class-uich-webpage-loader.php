@@ -208,7 +208,11 @@ if ( ! class_exists( 'Uich_Webpage_Loader' ) ) {
 				return;
 			}
 
-			wp_localize_script( Uich_ND_Enqueue::HANDLE_JS, self::BOOT_GLOBAL, self::boot_payload() );
+			if ( is_callable( array( 'Uich_ND_Enqueue', 'localize_json' ) ) ) {
+				Uich_ND_Enqueue::localize_json( Uich_ND_Enqueue::HANDLE_JS, self::BOOT_GLOBAL, self::boot_payload() ); // No inline script (strict CSP, S2-NEW-2).
+			} else {
+				wp_localize_script( Uich_ND_Enqueue::HANDLE_JS, self::BOOT_GLOBAL, self::boot_payload() );
+			}
 		}
 
 		/**

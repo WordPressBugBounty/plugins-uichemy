@@ -311,7 +311,7 @@ if ( ! class_exists( 'UiChemy_Globals_Migration' ) ) {
 				return;
 			}
 
-			$is_composer = uichemy_is_composer_widget_type( $node['widgetType'] );
+			$is_composer = isset( $node['widgetType'] ) && uichemy_is_composer_widget_type( $node['widgetType'] ); // Sections and columns have no widgetType (P-1).
 			if ( $is_composer && isset( $node['settings'] ) && is_array( $node['settings'] ) ) {
 				$out[] = array(
 					'raw_css'  => isset( $node['settings']['raw_css'] ) ? (string) $node['settings']['raw_css'] : '',

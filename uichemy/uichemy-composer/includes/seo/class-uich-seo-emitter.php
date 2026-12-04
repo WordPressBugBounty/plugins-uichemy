@@ -291,6 +291,18 @@ if ( ! class_exists( 'Uich_SEO_Emitter' ) ) {
 
 			if ( $og && empty( $r['bare'] ) ) {
 				$lines[] = self::meta( 'property', 'og:locale', (string) $r['og_locale']['value'] );
+				/**
+				 * Filters the page's `og:locale:alternate` values (other languages of the same page;
+				 * UiChemy Multilingual adds them). Default none.
+				 *
+				 * @param string[] $alternates Open Graph locales (language_TERRITORY).
+				 * @param array    $r          Resolved values.
+				 */
+				foreach ( array_unique( (array) apply_filters( 'uichemy_seo_og_locale_alternates', array(), $r ) ) as $alt ) {
+					if ( is_string( $alt ) && '' !== $alt && $alt !== (string) $r['og_locale']['value'] ) {
+						$lines[] = self::meta( 'property', 'og:locale:alternate', $alt );
+					}
+				}
 				if ( '' !== (string) $r['og_type'] ) {
 					$lines[] = self::meta( 'property', 'og:type', (string) $r['og_type'] );
 				}

@@ -174,6 +174,8 @@ if ( ! class_exists( 'Uich_ND_Menu' ) ) {
 				array( '/', __( 'Home', 'uichemy' ) ),
 				array( '/theme-builder', __( 'Theme Builder', 'uichemy' ) ),
 				array( '/seo', __( 'SEO', 'uichemy' ), 'seo' ),
+				// Listed while switched off too: its tab shows a "switch it on" screen (offScreen).
+				array( '/multilingual', __( 'Multilingual', 'uichemy' ) ),
 				array( '/agent-ready', __( 'Agent Ready', 'uichemy' ) ),
 				array( '/performance', __( 'Performance', 'uichemy' ) ),
 				array( '/content-fields', __( 'Custom Fields', 'uichemy' ) ),

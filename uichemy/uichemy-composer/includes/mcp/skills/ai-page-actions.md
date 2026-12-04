@@ -1,6 +1,6 @@
 # Page actions for AI (Copy page menu)
 
-**Optional extra: build it only when the user asks for it.** Agent Ready doesn't need it.
+**Optional: build it only when the user asks for it, or approves it in step 6 of the Agent Ready playbook (improve-seo, section 9).** Agent Ready works without it.
 
 A "Copy page" button with a menu, placed next to a page title (docs, blog, guides), so visitors can hand the page to their own AI. Four actions, nothing more unless the user asks:
 
@@ -15,7 +15,7 @@ It adds nothing on the server. It reuses Agent Ready's existing `/page.md` addre
 
 ## Before you start
 
-- `AgentReady::listSettings()`: Agent Ready on and `agent_pages.enabled` true. If it is off, ask the owner to turn it on; don't do it yourself.
+- `AgentReady::listSettings()`: Agent Ready on and `agent_pages.enabled` true. If `enabled` is `false`, ask the owner, then turn it on with `AgentReady::updateSettings(values: {enabled: true})`.
 - `AgentReady::getPageMd(post_id: …)` shows what Copy page copies. Fix the page first if it reads badly.
 - Tell the user that ChatGPT and Claude can only read a **public** page (not localhost, staging or members-only). Copy page and View as Markdown work everywhere.
 

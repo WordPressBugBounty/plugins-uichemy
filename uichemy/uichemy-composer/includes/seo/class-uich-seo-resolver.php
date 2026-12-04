@@ -83,6 +83,12 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 				$out['title']['value'] .= ' ' . Uich_SEO_Settings::get( 'title_separator', '|' ) . ' ' . sprintf( __( 'Page %s', 'uichemy' ), $paged );
 			}
 
+			// Page N of a Composer loop (?loop_page=N) is its own page (S1 NEW-S1-10).
+			$loop = self::loop_page();
+			if ( $out && $loop > 1 && empty( $out['bare'] ) && ! empty( $out['canonical']['value'] ) && 'permalink' === $out['canonical']['from'] && self::request_paginates() ) {
+				$out['canonical']['value'] = add_query_arg( 'loop_page', $loop, (string) $out['canonical']['value'] );
+			}
+
 			if ( $out && ( is_archive() || is_home() ) ) {
 				$out['prev'] = $paged > 1 ? get_pagenum_link( $paged - 1 ) : '';
 				global $wp_query;
@@ -182,13 +188,12 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 			} elseif ( self::has_field( $pfields, 'description' ) && '' !== self::render_page( $pfields['description']['value'], $post ) ) {
 				$desc = self::val( Uich_SEO_Deriver::clip( self::render_page( $pfields['description']['value'], $post ), Uich_SEO_Deriver::DESC_MAX ), 'template-code' );
 			} else {
-				if ( $pattern && ! empty( $pattern['description']['twig'] ) ) {
-					$v = Uich_SEO_Deriver::clip( self::render( $pattern['description']['value'], $post ), Uich_SEO_Deriver::DESC_MAX );
-					if ( '' !== $v ) {
-						$desc = self::val( $v, 'template' );
-					}
-				}
-				if ( ! $desc && '' !== trim( (string) $post->post_excerpt ) ) {
+				// The post's own text first (QA V-39): its excerpt, then its first paragraph. A
+				// template's derived pattern (its first Twig paragraph, often a byline such as
+				// "By {{ author }} on {{ date }}") is the same on every post of that date, so it
+				// only fills in when the post has neither. A description the owner wrote in the
+				// template's head code ($pfields) still wins, above.
+				if ( '' !== trim( (string) $post->post_excerpt ) ) {
 					$desc = self::val( Uich_SEO_Deriver::clip( Uich_SEO_Html::plain( $post->post_excerpt ), Uich_SEO_Deriver::DESC_MAX ), 'excerpt' );
 				}
 				if ( ! $desc && ! empty( $derived['description']['value'] ) ) {
@@ -196,9 +201,17 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 					$desc['path']    = isset( $derived['description']['path'] ) ? $derived['description']['path'] : null;
 					$desc['section'] = isset( $derived['description']['section'] ) ? $derived['description']['section'] : null;
 				}
+				// Never on the posts page: its template's Twig paragraph belongs to a loop item.
+				if ( ! $desc && empty( $opts['is_posts_page'] ) && $pattern && ! empty( $pattern['description']['twig'] ) ) {
+					$v = Uich_SEO_Deriver::clip( self::render( $pattern['description']['value'], $post ), Uich_SEO_Deriver::DESC_MAX );
+					if ( '' !== $v ) {
+						$desc = self::val( $v, 'template' );
+					}
+				}
 				if ( ! $desc && ! Uich_SEO_Record::is_built( $record ) ) {
-					// Not derived yet (async queue pending): a cheap text fallback, no DOM parse.
-					$plain = Uich_SEO_Html::plain( excerpt_remove_blocks( strip_shortcodes( (string) $post->post_content ) ) );
+					// Not derived yet (async queue pending, or no WP-Cron): a cheap text fallback, no
+					// DOM parse, from the text the page shows in its language (QA V-37).
+					$plain = Uich_SEO_Html::plain( excerpt_remove_blocks( strip_shortcodes( self::shown_content( $post ) ) ) );
 					if ( Uich_SEO_Html::words( $plain ) >= Uich_SEO_Deriver::MIN_DESC_WORDS ) {
 						$desc = self::val( Uich_SEO_Deriver::clip( $plain, Uich_SEO_Deriver::DESC_MAX ), 'content' );
 					}
@@ -265,7 +278,10 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 				$out['canonical'] = self::val( $fields['canonical']['value'], self::field_from( $fields['canonical'] ) );
 			} else {
 				$url = $is_front ? home_url( '/' ) : get_permalink( $post );
-				if ( $paged > 1 && $url ) {
+				// Page N of a post split with <!--nextpage-->, or of the posts page; a page
+				// number the post does not have (/about/page/2/) keeps the post's own address
+				// (S1 NEW-S1-11: it pointed to /about/2/, a 404).
+				if ( $paged > 1 && $url && ( ! empty( $opts['is_posts_page'] ) || $paged <= self::page_count( $post ) ) ) {
 					$url = self::paged_url( $url, $paged, ! empty( $opts['is_posts_page'] ) );
 				}
 				$out['canonical'] = self::val( (string) $url, 'permalink' );
@@ -437,12 +453,26 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 			if ( ! $obj ) {
 				return null;
 			}
-			$row                       = Uich_SEO_Settings::type_row( $post_type );
-			$out                       = self::skeleton( 'archive', 0 );
-			$name                      = $obj->labels->name;
-			$out['title']              = self::val( self::with_affix( $name, null ), 'archive' );
-			$out['title']['core']      = $name;
-			$desc                      = Uich_SEO_Deriver::clip( Uich_SEO_Html::squish( wp_strip_all_tags( (string) $obj->description ) ), Uich_SEO_Deriver::DESC_MAX );
+			$row  = Uich_SEO_Settings::type_row( $post_type );
+			$out  = self::skeleton( 'archive', 0 );
+			$name = self::ui_text( (string) $obj->labels->name, 'archive' );
+			$desc = '';
+			// The WooCommerce shop is a page: its title (translated with the page) names the
+			// archive, as WooCommerce's own title does; the page's own description (written in
+			// the SEO panel, its excerpt or first paragraph) describes it (QA V-37).
+			$shop = 'product' === $post_type && function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'shop' ) : 0;
+			if ( $shop > 0 && 'publish' === get_post_status( $shop ) ) {
+				$name = Uich_SEO_Html::title( get_the_title( $shop ) );
+				$page = self::for_post( $shop, array( 'live' => true ) );
+				if ( $page && ! empty( $page['description']['value'] ) && 'site' !== $page['description']['from'] ) {
+					$desc = (string) $page['description']['value'];
+				}
+			}
+			$out['title']         = self::val( self::with_affix( $name, null ), 'archive' );
+			$out['title']['core'] = $name;
+			if ( '' === $desc ) {
+				$desc = Uich_SEO_Deriver::clip( Uich_SEO_Html::squish( wp_strip_all_tags( self::ui_text( (string) $obj->description, 'archive_description' ) ) ), Uich_SEO_Deriver::DESC_MAX );
+			}
 			$out['description']        = self::val( $desc, '' === $desc ? '' : 'archive' );
 			$out['social_title']       = self::val( $name, 'title' );
 			$out['social_description'] = self::val( $desc, 'description' );
@@ -455,6 +485,47 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 			$out['robots']             = self::robots( true, true, array(), ! $row['index'] ? 'content-type' : '' );
 			$out['og_locale']          = self::site_locale();
 			return self::finalize( $out, null );
+		}
+
+		/**
+		 * A text the SEO module writes itself rather than reading from the page: the breadcrumb
+		 * "Home", a post type's archive name and description. UiChemy Multilingual translates
+		 * them in the page's language (as site strings, no .mo needed).
+		 *
+		 * @param string $text Text.
+		 * @param string $kind 'home', 'archive' or 'archive_description'.
+		 * @return string
+		 */
+		public static function ui_text( $text, $kind ) {
+			/**
+			 * Filters a text the SEO module writes itself (breadcrumb "Home", archive name and
+			 * description).
+			 *
+			 * @param string $text Text.
+			 * @param string $kind 'home', 'archive' or 'archive_description'.
+			 */
+			$out = apply_filters( 'uichemy_seo_ui_text', (string) $text, (string) $kind );
+			return is_string( $out ) ? $out : (string) $text;
+		}
+
+		/**
+		 * The post's content as the page shows it in the request language (UiChemy Multilingual
+		 * writes its translations in through `uichemy_seo_post_content`), for descriptions read
+		 * before the post's record is built.
+		 *
+		 * @param WP_Post $post Post.
+		 * @return string
+		 */
+		private static function shown_content( $post ) {
+			/**
+			 * Filters the content a description falls back to before the post's SEO record is
+			 * built.
+			 *
+			 * @param string  $content Content (post_content).
+			 * @param WP_Post $post    Post.
+			 */
+			$out = apply_filters( 'uichemy_seo_post_content', (string) $post->post_content, $post );
+			return is_string( $out ) ? $out : (string) $post->post_content;
 		}
 
 		/**
@@ -801,7 +872,91 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 		 */
 		private static function site_locale() {
 			$l = trim( (string) Uich_SEO_Settings::get( 'og_locale', '' ) );
-			return '' !== $l ? self::val( $l, 'site' ) : self::val( get_locale(), 'wordpress' );
+			return '' !== $l ? self::val( $l, 'site' ) : self::val( self::og_locale( get_locale() ), 'wordpress' );
+		}
+
+		/**
+		 * Open Graph form of a WordPress locale (QA #28): og:locale needs language_TERRITORY,
+		 * so a locale without a region takes its usual one (af => af_ZA, ar => ar_AR) and a
+		 * variant is dropped (de_DE_formal => de_DE). Not the switcher's REGIONS: those are
+		 * flag countries (ar => SA), while Open Graph uses ar_AR.
+		 *
+		 * @param string $locale WordPress locale.
+		 * @return string
+		 */
+		public static function og_locale( $locale ) {
+			$map   = array(
+				'af'  => 'af_ZA',
+				'am'  => 'am_ET',
+				'ar'  => 'ar_AR',
+				'ary' => 'ar_AR',
+				'as'  => 'as_IN',
+				'ast' => 'ast_ES',
+				'az'  => 'az_AZ',
+				'azb' => 'az_AZ',
+				'bel' => 'be_BY',
+				'bo'  => 'bo_CN',
+				'bre' => 'br_FR',
+				'ca'  => 'ca_ES',
+				'ckb' => 'cb_IQ',
+				'cy'  => 'cy_GB',
+				'dsb' => 'dsb_DE',
+				'dzo' => 'dz_BT',
+				'el'  => 'el_GR',
+				'eo'  => 'eo_EO',
+				'et'  => 'et_EE',
+				'eu'  => 'eu_ES',
+				'fi'  => 'fi_FI',
+				'fur' => 'fur_IT',
+				'ga'  => 'ga_IE',
+				'gd'  => 'gd_GB',
+				'gu'  => 'gu_IN',
+				'hr'  => 'hr_HR',
+				'hsb' => 'hsb_DE',
+				'hy'  => 'hy_AM',
+				'ja'  => 'ja_JP',
+				'kab' => 'kab_DZ',
+				'kk'  => 'kk_KZ',
+				'km'  => 'km_KH',
+				'kn'  => 'kn_IN',
+				'lo'  => 'lo_LA',
+				'lv'  => 'lv_LV',
+				'mn'  => 'mn_MN',
+				'mr'  => 'mr_IN',
+				'oci' => 'oc_FR',
+				'ps'  => 'ps_AF',
+				'snd' => 'sd_PK',
+				'sq'  => 'sq_AL',
+				'sw'  => 'sw_KE',
+				'szl' => 'szl_PL',
+				'tah' => 'ty_PF',
+				'te'  => 'te_IN',
+				'th'  => 'th_TH',
+				'tl'  => 'tl_PH',
+				'uk'  => 'uk_UA',
+				'ur'  => 'ur_PK',
+				'vi'  => 'vi_VN',
+			);
+			$parts = explode( '_', (string) $locale );
+			// No region, or a variant in its place (ca_valencia): the language's usual region (QA #16).
+			if ( 1 === count( $parts ) || ! preg_match( '/^[A-Z]{2}$/', $parts[1] ) ) {
+				return isset( $map[ $parts[0] ] ) ? $map[ $parts[0] ] : $parts[0] . '_' . strtoupper( $parts[0] );
+			}
+			return $parts[0] . '_' . $parts[1];
+		}
+
+		/**
+		 * BCP 47 tag of a WordPress locale for JSON-LD `inLanguage` (QA #16): not
+		 * the Open Graph form (ar_AR there is Facebook's Arabic, not Argentina).
+		 * de_DE_formal => de-DE, pt_PT_ao90 => pt-PT (ao90 is no BCP 47 subtag),
+		 * ca_valencia => ca-valencia, ar => ar.
+		 *
+		 * @param string $locale WordPress locale.
+		 * @return string
+		 */
+		public static function bcp47( $locale ) {
+			$parts = array_values( array_diff( explode( '_', (string) $locale ), array( 'formal', 'informal', 'ao90' ) ) );
+			return implode( '-', $parts );
 		}
 
 		/**
@@ -821,6 +976,116 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 				return add_query_arg( $archive ? 'paged' : 'page', $paged, $url );
 			}
 			return trailingslashit( $url ) . ( $archive ? user_trailingslashit( $wp_rewrite->pagination_base . '/' . $paged, 'paged' ) : user_trailingslashit( (string) $paged, 'single_paged' ) );
+		}
+
+		/**
+		 * Pages of a post split with <!--nextpage-->.
+		 *
+		 * @param WP_Post $post Post.
+		 * @return int
+		 */
+		public static function page_count( $post ) {
+			return $post instanceof WP_Post ? 1 + substr_count( (string) $post->post_content, '<!--nextpage-->' ) : 1;
+		}
+
+		/**
+		 * The Composer loop page asked for (?loop_page=N, read by Twig current_page()): N when it
+		 * is a page number (1 for "1"), 0 without the parameter, -1 for anything else.
+		 *
+		 * @return int
+		 */
+		public static function loop_page() {
+			if ( ! isset( $_GET['loop_page'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination parameter.
+				return 0;
+			}
+			$v = $_GET['loop_page']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- Matched against digits only.
+			return is_string( $v ) && preg_match( '/^[1-9][0-9]{0,5}$/', $v ) ? (int) $v : -1;
+		}
+
+		/**
+		 * Whether a post's own loops page with ?loop_page= (a Composer or Elementor document
+		 * whose loop reads Twig current_page()). Filter `uichemy_seo_loop_paginates`.
+		 *
+		 * @param int $post_id Post ID.
+		 * @return bool
+		 */
+		public static function paginates( $post_id ) {
+			$found = false;
+			foreach ( array( '_uichemy_content', '_elementor_data' ) as $key ) {
+				$meta = get_post_meta( (int) $post_id, $key, true );
+				$meta = is_string( $meta ) ? $meta : (string) wp_json_encode( $meta );
+				if ( false !== strpos( $meta, 'current_page(' ) ) {
+					$found = true;
+					break;
+				}
+			}
+			/**
+			 * Filters whether a post's loops paginate with ?loop_page= (canonical and hreflang keep
+			 * the parameter; without it a ?loop_page= address moves to the post's own).
+			 *
+			 * @param bool $found   Detected.
+			 * @param int  $post_id Post ID.
+			 */
+			return (bool) apply_filters( 'uichemy_seo_loop_paginates', $found, (int) $post_id );
+		}
+
+		/**
+		 * Whether the page being shown has a loop that paginates with ?loop_page=: the queried
+		 * post's own document, or a Theme Builder template that renders this request (archive,
+		 * single, header or footer) whose loop reads current_page(). Memoised.
+		 *
+		 * @return bool
+		 */
+		public static function request_paginates() {
+			static $memo = null;
+			if ( null !== $memo ) {
+				return $memo;
+			}
+			$ids = array();
+			if ( is_singular() ) {
+				$ids[] = (int) get_queried_object_id();
+			}
+			// The Theme Builder templates that render this request (Composer loops in an archive,
+			// single or header template).
+			if ( class_exists( 'UiChemy_Template_Resolver' ) ) {
+				$types = array( 'header', 'footer' );
+				if ( is_singular() ) {
+					array_push( $types, 'single', 'single_product' );
+				} elseif ( is_archive() || is_home() ) {
+					array_push( $types, 'archive', 'product_archive' );
+				}
+				foreach ( $types as $type ) {
+					$ids[] = (int) UiChemy_Template_Resolver::resolve( $type );
+				}
+			}
+			$memo = false;
+			foreach ( array_unique( array_filter( $ids ) ) as $id ) {
+				if ( self::paginates( $id ) ) {
+					$memo = true;
+					break;
+				}
+			}
+			return $memo;
+		}
+
+		/**
+		 * `template_redirect` (9): a ?loop_page= value that is not a page above 1 ("1", "abc",
+		 * "0"), or any ?loop_page= on a page without a paginating loop, answers one 301 to the
+		 * same address without it (S1 NEW-S1-10). A page number past the loop's last page still
+		 * answers 200 (the loop's count is known only while the page renders).
+		 *
+		 * @return void
+		 */
+		public static function loop_page_redirect() {
+			$n = self::loop_page();
+			if ( 0 === $n || is_preview() || is_404() || is_feed() || ( ! is_singular() && ! is_archive() && ! is_home() ) || ( $n > 1 && self::request_paginates() ) ) {
+				return;
+			}
+			nocache_headers();
+			$origin = (string) preg_replace( '#^(https?://[^/]+).*$#i', '$1', home_url( '/' ) );
+			if ( wp_safe_redirect( $origin . remove_query_arg( 'loop_page' ), 301, 'UiChemy' ) ) {
+				exit;
+			}
 		}
 
 		/**

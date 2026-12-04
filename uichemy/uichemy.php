@@ -3,7 +3,7 @@
  * Plugin Name:       UiChemy - Convert Figma, Prompts and AI Builds to Elementor, Gutenberg and Bricks
  * Plugin URI:        https://uichemy.com
  * Description:       Convert Figma Design to 100% Editable WordPress websites in Elementor Website Builder and Gutenberg aka WordPress Block Editor.
- * Version:           5.9.1
+ * Version:           5.10.0
  * Author:            POSIMYTH
  * Author URI:        https://posimyth.com
  * License:           GPLv3
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'UICH_VERSION', '5.9.1' );
+define( 'UICH_VERSION', '5.10.0' );
 define( 'UICH_FILE', __FILE__ );
 define( 'UICH_PATH', plugin_dir_path( __FILE__ ) );
 define( 'UICH_URL', plugins_url( '/', __FILE__ ) );
@@ -41,12 +41,28 @@ define( 'UICH_ADMIN_NOTICE_FALG', 1 );
 require UICH_PATH . 'includes/class-uich-brand.php';
 
 /**
+ * One folder for everything UiChemy keeps on disk (wp-content/uichemy, uploads/uichemy), and the
+ * one-time move of older sites' folders into it. Ahead of every feature that reads a folder.
+ */
+require UICH_PATH . 'includes/class-uich-storage.php';
+Uich_Storage::init();
+
+/**
  * "Why are you deactivating?" dialog on the Plugins screen (shared POSIMYTH SDK).
  */
 require UICH_PATH . 'includes/class-uich-deactivation-survey.php';
 require UICH_PATH . 'includes/class-uich-error-message.php';
 
 require UICH_PATH . 'includes/class-uich-uichemy.php';
+
+// Multilingual's hourly sweep, scheduled again on activation (deactivation removed it; QA 14ynqxzg1da).
+register_activation_hook(
+	__FILE__,
+	static function ( $network_wide = false ) {
+		require_once UICH_PATH . 'uichemy-composer/includes/l10n/core/uninstall-l10n.php';
+		uich_l10n_activate_jobs( $network_wide );
+	}
+);
 
 /**
  * Per-feature on/off switches (Settings > Features). Ahead of every module

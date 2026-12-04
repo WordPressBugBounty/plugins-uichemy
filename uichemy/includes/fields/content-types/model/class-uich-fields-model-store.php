@@ -128,7 +128,7 @@ class Uich_Fields_Model_Store {
 				. "<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n"
 				. "<IfModule !mod_authz_core.c>\n\tOrder allow,deny\n\tDeny from all\n</IfModule>\n"
 				. "\n# nginx has no equivalent of this file. Add to the server block:\n"
-				. "#   location ~* /wp-content/uichemy-fields/ { deny all; }\n";
+				. "#   location ~* /wp-content/uichemy/fields/ { deny all; }\n";
 			file_put_contents( $htaccess, $rules ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- as above.
 		}
 	}

@@ -1415,7 +1415,8 @@ JS
 			$out['subs'] = array();
 			foreach ( $subs as $sub ) {
 				if ( is_array( $sub ) && ! empty( $sub['name'] ) ) {
-					$out['subs'][] = array_merge( array( 'field' => $sub ), $this->field_js_payload( $sub, '', false ) );
+					// `cond`: the sub field's rules for the editor script, empty when it has none to act on.
+					$out['subs'][] = array_merge( array( 'field' => $sub ), $this->field_js_payload( $sub, '', false ), array( 'cond' => $this->field_conditional_json( $sub ) ) );
 				}
 			}
 		}
@@ -2115,26 +2116,39 @@ JS
 	/**
 	 * Wrapper attributes that let the browser evaluate a field's conditional logic.
 	 *
-	 * @param array  $field Field config.
-	 * @param string $name  Field name.
+	 * @param array  $field     Field config.
+	 * @param string $name      Field name.
+	 * @param string $name_attr Attribute that carries the name: data-uich-field, or data-uich-sub-field for a repeater sub field.
 	 * @return string Attribute string, leading space included.
 	 */
-	private function field_conditional_attrs( $field, $name ) {
-		$attrs = ' data-uich-field="' . esc_attr( $name ) . '"';
-		if ( empty( $field['conditional_logic_enabled'] ) || empty( $field['conditional_logic'] ) ) {
-			return $attrs;
-		}
-		// Without this attribute the editor JS has no rules to act on, so the field simply stays
-		// visible — the same answer the PHP matcher gives on Free. Emitting it and gating the JS
-		// instead would ship the rules to the browser for a build that may not act on them.
-		if ( function_exists( 'uich_fields_conditional_logic_allowed' ) && ! uich_fields_conditional_logic_allowed() ) {
-			return $attrs;
-		}
-		$json = wp_json_encode( $field['conditional_logic'] );
-		if ( false === $json ) {
+	private function field_conditional_attrs( $field, $name, $name_attr = 'data-uich-field' ) {
+		$name_attr = 'data-uich-sub-field' === $name_attr ? 'data-uich-sub-field' : 'data-uich-field';
+		$attrs     = ' ' . $name_attr . '="' . esc_attr( $name ) . '"';
+		$json      = $this->field_conditional_json( $field );
+		if ( '' === $json ) {
 			return $attrs;
 		}
 		return $attrs . ' data-uich-cond="' . esc_attr( $json ) . '"';
+	}
+
+	/**
+	 * A field's conditional rules as JSON for the editor script, or '' when there are none to act on.
+	 *
+	 * @param array $field Field config.
+	 * @return string
+	 */
+	private function field_conditional_json( $field ) {
+		if ( ! is_array( $field ) || empty( $field['conditional_logic_enabled'] ) || empty( $field['conditional_logic'] ) ) {
+			return '';
+		}
+		// Without the rules the editor JS has nothing to act on, so the field simply stays
+		// visible — the same answer the PHP matcher gives on Free. Sending them and gating the JS
+		// instead would ship the rules to the browser for a build that may not act on them.
+		if ( function_exists( 'uich_fields_conditional_logic_allowed' ) && ! uich_fields_conditional_logic_allowed() ) {
+			return '';
+		}
+		$json = wp_json_encode( $field['conditional_logic'] );
+		return false === $json ? '' : $json;
 	}
 
 	/**
@@ -4044,7 +4058,8 @@ JS
 						$sub_input_name = $input_name . '[' . $row_index . '][' . $sub_name . ']';
 						$sub_value      = isset( $row_values[ $sub_name ] ) ? $row_values[ $sub_name ] : '';
 
-						echo '<div class="uich-gf-repeater-cell">';
+						// The sub field's name and rules, so the editor script can show or hide it per row.
+						echo '<div class="uich-gf-repeater-cell"' . $this->field_conditional_attrs( $sub_field, $sub_name, 'data-uich-sub-field' ) . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- field_conditional_attrs() escapes every attribute value with esc_attr().
 						if ( '' !== $sub_label ) {
 							echo '<label class="uich-gf-label" for="' . esc_attr( $sub_meta_key ) . '">' . $this->field_label_html( $sub_field, $sub_label ) . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- field_label_html() escapes the label with esc_html().
 						}
@@ -5910,6 +5925,8 @@ JS
 					if ( isset( $sub_map[ $k ] ) ) {
 						$clean_row[ $k ] = $this->sanitize_field_value_by_type( $v, $sub_map[ $k ] );
 					} else {
+						// Kept on purpose, cleaned: a value written under a sub field that was later removed or
+						// renamed must survive a write that sends the whole row back.
 						$clean_row[ $k ] = $this->sanitize_deep( $v );
 					}
 				}

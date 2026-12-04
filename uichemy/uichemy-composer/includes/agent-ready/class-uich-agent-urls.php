@@ -79,7 +79,9 @@ if ( ! class_exists( 'Uich_Agent_Urls' ) ) {
 			if ( '' === $rel || false !== strpos( $rel, '..' ) ) {
 				return false;
 			}
-			if ( 'index' === $rel ) {
+			// "/index.php/index.md" is the home page's file on "/index.php/%postname%"
+			// permalinks, with or without the end slash.
+			if ( 'index' === $rel || 'index.php/index' === $rel ) {
 				return $home;
 			}
 			// /parent/index.md is the parent's file, unless a page really has that

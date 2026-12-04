@@ -510,10 +510,21 @@ if ( ! class_exists( 'Uich_Functions' ) ) {
 				if ( trim( $key ) !== $key ) {
 					return false;
 				}
-				if ( apply_filters( 'uich_dynamic_block_meta', false, $key ) ) {
+				// The database compares keys loosely too: a full width low line (U+FF3F)
+				// matches "_", other non-ASCII letters match their plain forms, and case
+				// is ignored. So only printable ASCII keys, and a key is protected when
+				// its lower-case form is.
+				if ( ! preg_match( '/^[\x20-\x7E]+$/', $key ) ) {
 					return false;
 				}
-				return isset( $listed[ $key ] ) || ! is_protected_meta( $key, $meta_type );
+				$lower = strtolower( $key );
+				if ( apply_filters( 'uich_dynamic_block_meta', false, $key ) || ( $lower !== $key && apply_filters( 'uich_dynamic_block_meta', false, $lower ) ) ) {
+					return false;
+				}
+				if ( isset( $listed[ $key ] ) ) {
+					return true;
+				}
+				return ! is_protected_meta( $key, $meta_type ) && ! is_protected_meta( $lower, $meta_type );
 			};
 
 			if ( isset( $args['meta_key'] ) ) {

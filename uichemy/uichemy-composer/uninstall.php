@@ -56,7 +56,7 @@ if ( ! function_exists( 'uichemy_uninstall_cleanup_site' ) ) {
 		// globals, chat, composer_*, the v2→v3 migration flag, …), so delete those
 		// by prefix rather than a hand-list that drifts out of date. The two
 		// legacy-prefixed options the current code still writes are removed
-		// explicitly.
+		// explicitly (with the dashboard's one-time legacy-login cleanup flag).
 		$like         = $wpdb->esc_like( 'uichemy_' ) . '%';
 		$uichemy_opts = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $like )
@@ -65,7 +65,7 @@ if ( ! function_exists( 'uichemy_uninstall_cleanup_site' ) ) {
 			delete_option( $option );
 		}
 		// The web importer's record of whether this site imported before its posts were marked.
-		foreach ( array( 'uich_forms_db_version', 'uich_atomic_global_width_class_id', 'uich_webpage_legacy_import_site' ) as $option ) {
+		foreach ( array( 'uich_forms_db_version', 'uich_atomic_global_width_class_id', 'uich_nd_sso_cleanup_done', 'uich_webpage_legacy_import_site' ) as $option ) {
 			delete_option( $option );
 		}
 		// SMTP's cached Gmail access token (encrypted) is a transient, not a `uichemy_` option.
@@ -73,7 +73,7 @@ if ( ! function_exists( 'uichemy_uninstall_cleanup_site' ) ) {
 		// Each admin's own MCP context (Settings > MCP) lives on their user.
 		delete_metadata( 'user', 0, 'uichemy_mcp_user_context', '', true );
 		// Intentionally NOT removed: pre-rename legacy options (uich_chat_*,
-		// uich_elementor_custom_css, uich_nd_*). The current codebase does not
+		// uich_elementor_custom_css, other uich_nd_*). The current codebase does not
 		// create them, so they can't be safely attributed to this plugin vs. a
 		// sibling — deleting them could destroy another plugin's data.
 
@@ -91,6 +91,8 @@ if ( ! function_exists( 'uichemy_uninstall_cleanup_site' ) ) {
 			 OR option_name LIKE '\_transient\_timeout\_uich\_photo\_q\_%'
 			 OR option_name IN ( '_transient_uichemy_chat_site_brief', '_transient_timeout_uichemy_chat_site_brief' )"
 		);
+		// The onboarding redirect flag set on activation (QA #44).
+		delete_transient( 'uich_do_activation_redirect' );
 
 		// 4. SEO module: its tables, per-page SEO data, schema templates and queued
 		// rebuilds. Its `uichemy_seo_*` options already went with step 2.
@@ -103,6 +105,11 @@ if ( ! function_exists( 'uichemy_uninstall_cleanup_site' ) ) {
 			 OR option_name LIKE '\_transient\_timeout\_uich\_seo\_%'"
 		);
 		wp_unschedule_hook( 'uich_seo_rebuild' );
+
+		// 4b. Multilingual: its tables, `uich_l10n_*` options and link meta. Language
+		// copies are the user's posts and stay.
+		require_once __DIR__ . '/includes/l10n/core/uninstall-l10n.php';
+		uich_l10n_uninstall_site();
 
 		// Per-page chat memory the Pro chat keeps beside each post.
 		delete_post_meta_by_key( '_uichemy_chat_memory' );

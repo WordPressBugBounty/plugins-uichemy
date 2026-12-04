@@ -104,6 +104,18 @@ function uich_fields_mcp_ct_rest( string $method, string $route, array $params =
 }
 
 /**
+ * The `translate` REST parameter (Multilingual's "Translate this type"), only when the caller sent it.
+ *
+ * @param array $input Ability input.
+ * @return array
+ */
+function uich_fields_mcp_ct_translate_param( array $input ): array {
+	return array_key_exists( 'translate', $input ) && null !== $input['translate']
+		? array( 'translate' => (bool) $input['translate'] )
+		: array();
+}
+
+/**
  * Load one definition post (CPT, taxonomy or field group) with its stored meta.
  *
  * @param int $id Definition post ID.

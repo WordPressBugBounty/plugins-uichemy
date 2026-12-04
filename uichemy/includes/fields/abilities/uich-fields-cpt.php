@@ -35,6 +35,10 @@ if ( uich_fields_mcp_ct_module_active() ) {
 						'description' => 'Run every check this save performs and report the result, storing nothing.',
 						'default'     => false,
 					),
+					'translate' => array(
+						'type'        => 'boolean',
+						'description' => 'UiChemy Multilingual only: translate this public type (true) or stop translating it (false; its translations are kept). Omit to leave it unchanged; a new public type is translated by default. Refused (403) for a user who cannot change Multilingual settings.',
+					),
 				),
 				'required'             => array( 'data' ),
 				'additionalProperties' => false,
@@ -95,6 +99,10 @@ if ( uich_fields_mcp_ct_module_active() ) {
 						'type'        => 'boolean',
 						'description' => 'Run every check this save performs and report the result, storing nothing.',
 						'default'     => false,
+					),
+					'translate' => array(
+						'type'        => 'boolean',
+						'description' => 'UiChemy Multilingual only: translate this public type (true) or stop translating it (false; its translations are kept). Omit to leave it unchanged; a new public type is translated by default. Refused (403) for a user who cannot change Multilingual settings.',
 					),
 				),
 				'required'             => array( 'id', 'data' ),
@@ -202,7 +210,7 @@ function uich_fields_mcp_create_cpt( array $input ): array {
 			'id'      => 0,
 			'data'    => $data,
 			'dry_run' => ! empty( $input['dry_run'] ),
-		)
+		) + uich_fields_mcp_ct_translate_param( $input )
 	);
 	if ( empty( $result['success'] ) ) {
 		return $result;
@@ -256,7 +264,7 @@ function uich_fields_mcp_update_cpt( array $input ): array {
 			'data'    => $data,
 			'confirm' => ! empty( $input['confirm'] ),
 			'dry_run' => ! empty( $input['dry_run'] ),
-		)
+		) + uich_fields_mcp_ct_translate_param( $input )
 	);
 	if ( empty( $result['success'] ) ) {
 		return $result;
@@ -325,7 +333,7 @@ function uich_fields_mcp_toggle_content_type( array $input ): array {
 			'data'    => $data,
 			'confirm' => ! empty( $input['confirm'] ),
 			'dry_run' => ! empty( $input['dry_run'] ),
-		)
+		) + uich_fields_mcp_ct_translate_param( $input )
 	);
 	if ( empty( $result['success'] ) ) {
 		return $result;

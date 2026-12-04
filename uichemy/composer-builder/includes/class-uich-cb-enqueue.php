@@ -199,7 +199,7 @@ if ( ! class_exists( 'Uich_CB_Enqueue' ) ) {
 				self::print_payload( self::HANDLE_APP_JS, 'uichComposerEditorCfg', self::globals_payload( $post_id ) );
 			}
 
-			// The uploaded code files (wp-content/uichemy-composer/) the Code tab
+			// The uploaded code files (wp-content/uichemy/composer/) the Code tab
 			// shows under their folder: where references to them start, and
 			// whether this user may save them.
 			$code_base = class_exists( 'Uich_CB_Code_Files' ) ? Uich_CB_Code_Files::base_path() : '';
@@ -208,7 +208,7 @@ if ( ! class_exists( 'Uich_CB_Enqueue' ) ) {
 					self::HANDLE_APP_JS,
 					'UIPB_CODE_FILES',
 					array(
-						'folder'   => Uich_CB_Code_Files::DIRNAME,
+						'folder'   => trim( (string) str_replace( (string) wp_parse_url( content_url(), PHP_URL_PATH ), '', $code_base ), '/' ),
 						'basePath' => $code_base,
 						'canWrite' => Uich_CB_Code_Files::can_write(),
 					)

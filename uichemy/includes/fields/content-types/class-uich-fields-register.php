@@ -252,9 +252,15 @@ class Uich_Fields_Register {
 	private function get_definitions() {
 		// Serve the already-sanitized args from cache so init doesn't re-sanitize every definition (labels, caps,
 		// rewrite, REST) from raw meta on every front-end request.
+		// The args are derived from the definition files, so the cache is only valid while the disk still matches
+		// it: a file edited, added or removed by hand fires no save hook that would flush it.
+		$sig    = class_exists( 'Uich_Fields_Model_Cache' ) ? Uich_Fields_Model_Cache::listing_signature() : '';
 		$cached = get_transient( self::REGISTERED_ARGS_TRANSIENT );
-		if ( is_array( $cached ) && isset( $cached['cpt'], $cached['tax'] ) ) {
-			return $cached;
+		if ( is_array( $cached ) && isset( $cached['cpt'], $cached['tax'], $cached['sig'] ) && hash_equals( (string) $cached['sig'], $sig ) ) {
+			return array(
+				'cpt' => $cached['cpt'],
+				'tax' => $cached['tax'],
+			);
 		}
 
 		$cpt_list = array();
@@ -286,7 +292,7 @@ class Uich_Fields_Register {
 			'cpt' => $cpt_list,
 			'tax' => $tax_list,
 		);
-		set_transient( self::REGISTERED_ARGS_TRANSIENT, $out, self::REGISTERED_ARGS_TTL );
+		set_transient( self::REGISTERED_ARGS_TRANSIENT, array_merge( $out, array( 'sig' => $sig ) ), self::REGISTERED_ARGS_TTL );
 		return $out;
 	}
 

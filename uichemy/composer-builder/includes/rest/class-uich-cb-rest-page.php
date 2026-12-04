@@ -183,6 +183,24 @@ if ( ! class_exists( 'Uich_CB_Rest_Page' ) ) {
 		}
 
 		/**
+		 * Whether a document's `sections` is a list (keys 0, 1, 2…) of section objects.
+		 *
+		 * @param mixed $sections The `sections` value of a saved document.
+		 * @return bool
+		 */
+		private static function is_section_list( $sections ) {
+			if ( ! is_array( $sections ) || array_values( $sections ) !== $sections ) {
+				return false;
+			}
+			foreach ( $sections as $section ) {
+				if ( ! is_array( $section ) ) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		/**
 		 * PUT the document back.
 		 *
 		 * @param WP_REST_Request $request Request.
@@ -195,7 +213,9 @@ if ( ! class_exists( 'Uich_CB_Rest_Page' ) ) {
 			// Keep this user's edit lock fresh while they save (A-04).
 			Uich_CB_Editor::refresh_lock( $post_id );
 
-			if ( ! is_array( $doc ) || ! isset( $doc['sections'] ) ) {
+			// A list of sections, each an object: anything else ("nope", 123, true, an object) would be
+			// stored as an empty page, the original's text lost (in any language).
+			if ( ! is_array( $doc ) || ! isset( $doc['sections'] ) || ! self::is_section_list( $doc['sections'] ) ) {
 				return Uich_CB_Rest::error( 'uich_cb_bad_document', __( 'Expected a document with a sections list.', 'uichemy' ), 400 );
 			}
 
@@ -298,11 +318,15 @@ if ( ! class_exists( 'Uich_CB_Rest_Page' ) ) {
 				return Uich_CB_Rest::error( 'uich_cb_forbidden', __( 'You are not allowed to create this content.', 'uichemy' ), rest_authorization_required_code() );
 			}
 
+			// wp_slash(): wp_insert_post() unslashes its input, and the JSON body is
+			// not slashed, so a backslash in the title would be lost.
 			$post_id = wp_insert_post(
-				array(
-					'post_type'   => $type,
-					'post_status' => 'draft',
-					'post_title'  => isset( $body['title'] ) ? sanitize_text_field( (string) $body['title'] ) : '',
+				wp_slash(
+					array(
+						'post_type'   => $type,
+						'post_status' => 'draft',
+						'post_title'  => isset( $body['title'] ) ? sanitize_text_field( (string) $body['title'] ) : '',
+					)
 				),
 				true
 			);
@@ -316,7 +340,7 @@ if ( ! class_exists( 'Uich_CB_Rest_Page' ) ) {
 			}
 			$template = isset( $body['template'] ) ? sanitize_text_field( (string) $body['template'] ) : '';
 			if ( '' !== $template ) {
-				update_post_meta( $post_id, '_wp_page_template', $template );
+				update_post_meta( $post_id, '_wp_page_template', wp_slash( $template ) );
 			}
 			// A theme-builder template keeps its type and placement, imported
 			// switched OFF: it must not take over this site's header or 404 until
@@ -467,10 +491,13 @@ if ( ! class_exists( 'Uich_CB_Rest_Page' ) ) {
 			$post    = get_post( $post_id );
 
 			return array(
-				'status'      => $post instanceof WP_Post ? $post->post_status : '',
-				'canPublish'  => Uich_CB_Policy::can_publish( $post_id ),
-				'link'        => (string) get_permalink( $post_id ),
-				'previewLink' => (string) get_preview_post_link( $post_id ),
+				'status'        => $post instanceof WP_Post ? $post->post_status : '',
+				'canPublish'    => Uich_CB_Policy::can_publish( $post_id ),
+				'link'          => (string) get_permalink( $post_id ),
+				'previewLink'   => (string) get_preview_post_link( $post_id ),
+				// Imported from another editor and not on the site yet: Update has
+				// work to do even with no edit made.
+				'pendingImport' => Uich_CB_Content::is_pending_import( $post_id ),
 			);
 		}
 
@@ -524,10 +551,14 @@ if ( ! class_exists( 'Uich_CB_Rest_Page' ) ) {
 				return Uich_CB_Rest::error( 'uich_cb_empty_title', __( 'A page needs a name.', 'uichemy' ), 400 );
 			}
 
+			// wp_slash(): wp_update_post() unslashes its input, and the JSON body is
+			// not slashed, so a backslash in the name would be lost.
 			$result = wp_update_post(
-				array(
-					'ID'         => $post_id,
-					'post_title' => $title,
+				wp_slash(
+					array(
+						'ID'         => $post_id,
+						'post_title' => $title,
+					)
 				),
 				true
 			);

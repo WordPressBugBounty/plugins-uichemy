@@ -182,6 +182,9 @@ class UiChemy {
 		require_once UICHEMY_PATH . 'includes/builders/class-uichemy-builder-registry.php';
 		require_once UICHEMY_PATH . 'includes/builders/class-uichemy-builder-context.php';
 		require_once UICHEMY_PATH . 'includes/builders/class-uichemy-section-ops.php';
+		// UiChemy Multilingual bootstrap (Composer texts are named by their words: no key is written on save).
+		require_once UICHEMY_PATH . 'includes/l10n/class-uich-l10n.php';
+		Uich_L10n::init();
 		require_once UICHEMY_PATH . 'includes/mcp/class-uichemy-mcp-loader.php';
 		require_once UICHEMY_PATH . 'includes/frontend/class-uichemy-frontend-rest.php';
 

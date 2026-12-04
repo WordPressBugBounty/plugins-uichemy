@@ -67,6 +67,13 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 		public $uich_onbording_end = 'uich_onbording_end';
 
 		/**
+		 * Output buffer level before an import started holding output, null when none is held.
+		 *
+		 * @var int|null
+		 */
+		private $uich_import_ob_level = null;
+
+		/**
 		 * Initialize the class and set its properties.
 		 *
 		 * @since   1.0.0
@@ -118,15 +125,24 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 						array( '/v2/system/theme/update', 'uich_handle_nexter_theme_update', 'POST' ),
 					);
 
+					// Import routes hold back stray output while they run (see uich_run_import()).
+					$imports = array( 'uich_handle_import', 'uich_handle_elementor_import_v2', 'uich_handle_gutenberg_import', 'uich_handle_bricks_import_v2' );
+
 					foreach ( $routes as $route_config ) {
 						[$route, $callback, $method] = array_pad( $route_config, 3, null );
 						$method                      = $method ?? 'GET';
+						$handler                     = array( $this, $callback );
+						if ( in_array( $callback, $imports, true ) ) {
+							$handler = function ( $request ) use ( $callback ) {
+								return $this->uich_run_import( $callback, $request );
+							};
+						}
 						register_rest_route(
 							'uichemy',
 							$route,
 							array(
 								'methods'             => $method,
-								'callback'            => array( $this, $callback ),
+								'callback'            => $handler,
 								'permission_callback' => $permission,
 							)
 						);
@@ -1435,6 +1451,42 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 
 
 		/**
+		 * Hold back stray output (PHP notices, echoes from other plugins) while an import runs,
+		 * so the REST response stays valid JSON. uich_run_import() drops the buffer when the
+		 * route callback returns or throws; the PHP display_errors setting is left as it is.
+		 *
+		 * @return void
+		 */
+		private function uich_hold_import_output() {
+			if ( null !== $this->uich_import_ob_level ) {
+				return;
+			}
+			$this->uich_import_ob_level = ob_get_level();
+			ob_start();
+		}
+
+		/**
+		 * Run an import route callback, then drop the output it held back, also when it throws.
+		 *
+		 * @param string          $callback Import handler method.
+		 * @param WP_REST_Request $request  The import request.
+		 * @return mixed
+		 */
+		public function uich_run_import( $callback, $request ) {
+			$owner = null === $this->uich_import_ob_level; // An import run inside another leaves the outer buffer alone.
+			try {
+				return $this->$callback( $request );
+			} finally {
+				if ( $owner ) {
+					while ( null !== $this->uich_import_ob_level && ob_get_level() > $this->uich_import_ob_level ) {
+						ob_end_clean();
+					}
+					$this->uich_import_ob_level = null;
+				}
+			}
+		}
+
+		/**
 		 * Check Handle import
 		 *
 		 * @since   1.0.0
@@ -1459,6 +1511,8 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
+				// Hold back stray output (notices) so the response stays valid JSON.
+				$this->uich_hold_import_output();
 
 				// Start the import.
 				$import_result = \Elementor\Plugin::$instance->templates_manager->import_template( $file_data );
@@ -1568,8 +1622,8 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 
 				$json          = json_decode( $json, true );
 
-				// Disable Error Displaying
-				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
+				// Hold back stray output (notices) so the response stays valid JSON.
+				$this->uich_hold_import_output();
 
 				$post_title = ! empty( $json ) && isset( $json['title'] ) ? sanitize_text_field( $json['title'] ) : 'Temp 1';
 
@@ -1774,6 +1828,8 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
+				// Hold back stray output (notices) so the response stays valid JSON.
+				$this->uich_hold_import_output();
 
 				$data = $this->import_gutenberg_media( $data );
 
@@ -1970,6 +2026,8 @@ if ( ! class_exists( 'Uich_Api' ) ) {
 
 				// Disable Error Displaying
 				ini_set( 'display_errors', 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Suppress notices so the REST import returns clean JSON.
+				// Hold back stray output (notices) so the response stays valid JSON.
+				$this->uich_hold_import_output();
 
 				$post_title   = ! empty( $json ) && isset( $json['title'] ) ? sanitize_text_field( $json['title'] ) : 'Bricks Template';
 				$post_content = isset( $json ) && ! empty( $json ) && isset( $json['content'] ) ? $json['content'] : array();

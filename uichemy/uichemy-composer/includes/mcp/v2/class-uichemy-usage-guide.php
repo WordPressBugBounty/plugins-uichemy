@@ -495,6 +495,8 @@ Before telling the user a build is finished, run `uichemy-composer/audit`. Each 
 
 SEO lives in head code: a page's `<title>`, `<meta name="description">`, `<link rel="canonical">`, `<meta name="robots">`, `og:*` / `twitter:*` tags and `<script type="application/ld+json">` go in that page's before-`</head>` code (`uichemy-composer/page` `update-page-code`), with site-wide fallbacks in the site head code. UiChemy prints each one once, page over site. `uichemy-composer/seo` audits pages and the whole site and runs site settings, schema templates, redirects and permalinks - read the `improve-seo` skill before any SEO work.
 
+Translations: `uichemy-composer/multilingual`, five actions: `get-settings` (start here), `set-settings`, `get-status`, `get-translations`, `translate` (queue, next / submit, set, review, retranslate). In Code Mode: `Multilingual::getSettings()` and so on. A translation never changes the original. Read the `multilingual` skill before translating.
+
 ## Design system
 
 The site design system is one plain CSS block with the id `uichemy-globals`, and it is the source of truth for global tokens. Read it with `uichemy-composer/design-system` (`action: "get"`) before you write section CSS, and reference its `var(--token)` names rather than repeating literal values.

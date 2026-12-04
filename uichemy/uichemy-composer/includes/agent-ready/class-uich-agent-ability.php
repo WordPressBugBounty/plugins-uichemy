@@ -39,6 +39,15 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 		const CATEGORY = 'uichemy-composer';
 
 		/**
+		 * True while Agent Ready is switched off: the ability then offers only
+		 * list-settings and update-settings, so an agent can read the master switch
+		 * and turn it on (with the owner's OK) from MCP.
+		 *
+		 * @var bool
+		 */
+		public static $limited = false;
+
+		/**
 		 * Hook in.
 		 *
 		 * @return void
@@ -117,7 +126,7 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 				return;
 			}
 
-			$actions = self::exposed_actions();
+			$actions = self::offered();
 			$meta    = array();
 			foreach ( $actions as $name => $action ) {
 				// "parameters" is a map of name => schema, with "required" next to it: the shape
@@ -135,7 +144,9 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 				self::NAME,
 				array(
 					'label'               => 'UiChemy Builder: Agent Ready',
-					'description'         => 'Agent Ready: make this site usable by AI agents (Markdown pages, llms.txt, discovery files, tools and forms for AI in the visitor\'s browser). Actions: audit (score the site as an agent meets it and list what to fix); list-settings / update-settings (every Agent Ready setting); get-page-md / update-page-md / patch-page-md (the Markdown AI reads for one page); get-llms / update-llms / patch-llms (the llms.txt file); list-forms / update-form (which forms AI may fill or send).',
+					'description'         => self::$limited
+						? 'Agent Ready: make this site usable by AI agents. It is OFF on this site, so only list-settings (shows "enabled": false) and update-settings are offered. With the site owner\'s OK, update-settings with {"enabled": true} turns it on; every other action (audit, llms.txt, Markdown pages, forms) is available from the next call. For "make my site agent ready", read the improve-seo skill, section 9.'
+						: 'Agent Ready: make this site usable by AI agents (Markdown pages, llms.txt, discovery files, tools and forms for AI in the visitor\'s browser). For "make my site agent ready", follow the playbook in the improve-seo skill, section 9. Actions: audit (score the site as an agent meets it and list what to fix); list-settings / update-settings (every Agent Ready setting); get-page-md / update-page-md / patch-page-md (the Markdown AI reads for one page); get-llms / update-llms / patch-llms (the llms.txt file); list-forms / update-form (which forms AI may fill or send).',
 					'category'            => self::CATEGORY,
 					'input_schema'        => array(
 						'type'       => 'object',
@@ -200,13 +211,13 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 					'callback'    => array( __CLASS__, 'act_audit' ),
 				),
 				'list-settings' => array(
-					'description' => 'Every Agent Ready setting with its default: the Markdown pages, llms.txt, discovery files, browser AI tools, rate limits and logs. Change them with update-settings, in the same shape.',
+					'description' => 'Whether Agent Ready is on ("enabled", the master switch in Settings > Features), then every Agent Ready setting with its default: the Markdown pages, llms.txt, discovery files, browser AI tools, forms, rate limits and logs. mcp.writes.enabled is the owner\'s "Let AI press Send" switch. Change settings with update-settings, in the same shape.',
 					'params'      => array(),
 					'readonly'    => true,
 					'callback'    => array( __CLASS__, 'act_get_settings' ),
 				),
 				'update-settings' => array(
-					'description' => 'Change Agent Ready settings; only the keys you pass change. Send them in the same shape list-settings returns, e.g. {"llms":{"summary":"..."}}; lists replace the stored list. The switch that lets AI send forms or requests (mcp.writes) belongs to the site owner and is never changed here. Returns the saved settings.',
+					'description' => 'Change Agent Ready settings; only the keys you pass change. Send them in the same shape list-settings returns, e.g. {"llms":{"summary":"..."}}; lists replace the stored list. {"enabled": true|false} turns Agent Ready itself on or off (it publishes llms.txt, Markdown pages and browser AI tools, so ask the site owner first); the rest of Agent Ready loads from the next call. The switch that lets AI send forms or requests (mcp.writes) belongs to the site owner and is never changed here. Returns the saved settings.',
 					'params'      => array(
 						'values' => array(
 							'type'        => 'object',
@@ -331,6 +342,17 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 		}
 
 		/**
+		 * The actions on offer: all of them, or only the settings pair while Agent
+		 * Ready is off.
+		 *
+		 * @return array
+		 */
+		private static function offered() {
+			$actions = self::exposed_actions();
+			return self::$limited ? array_intersect_key( $actions, array_flip( array( 'list-settings', 'update-settings' ) ) ) : $actions;
+		}
+
+		/**
 		 * Schema of a list of literal find/replace edits (same shape as Page::patchSectionCode).
 		 *
 		 * @return array
@@ -400,11 +422,35 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 		 * @return array|WP_Error
 		 */
 		public static function act_update_values( array $params ) {
-			return self::act_update_settings(
-				array(
-					'settings' => isset( $params['values'] ) && is_array( $params['values'] ) ? $params['values'] : array(),
-				)
-			);
+			$values = isset( $params['values'] ) && is_array( $params['values'] ) ? $params['values'] : array();
+			$out    = array();
+
+			// The master switch (Settings > Features > Agent Ready).
+			if ( array_key_exists( 'enabled', $values ) ) {
+				$on = filter_var( $values['enabled'], FILTER_VALIDATE_BOOLEAN );
+				unset( $values['enabled'] );
+				if ( function_exists( 'uich_feature_set' ) ) {
+					uich_feature_set( Uich_Agent_Ready::FEATURE, $on );
+				}
+				$out['enabled'] = function_exists( 'uich_feature_enabled' ) ? uich_feature_enabled( Uich_Agent_Ready::FEATURE ) : $on;
+				$out['note']    = $on
+					? 'Agent Ready is on. Its other methods (llms.txt, Markdown pages, forms, audit) are available from the next call.'
+					: 'Agent Ready is off: llms.txt, Markdown pages, discovery files and browser AI tools are no longer served. Stored settings are kept.';
+				if ( ! $values ) {
+					return $out;
+				}
+			}
+			if ( self::$limited && $values ) {
+				// While Agent Ready is off only the switch and settings are loaded. When
+				// this same call turned it on, save the other settings too instead of
+				// reporting an error for a change that half happened.
+				if ( empty( $out['enabled'] ) ) {
+					return new WP_Error( 'uich_agent_off', 'Agent Ready is off, so only {"enabled": true} can be changed now. Turn it on (with the owner\'s OK), then change the other settings in a new call.' );
+				}
+			}
+
+			$saved = self::act_update_settings( array( 'settings' => $values ) );
+			return is_wp_error( $saved ) ? $saved : array_merge( $out, $saved, isset( $out['note'], $saved['note'] ) ? array( 'note' => $out['note'] . ' ' . $saved['note'] ) : array() );
 		}
 
 		/**
@@ -640,7 +686,7 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 		 * @return array|WP_Error
 		 */
 		public static function execute_exposed( $arguments ) {
-			return self::route( $arguments, self::exposed_actions() );
+			return self::route( $arguments, self::offered() );
 		}
 
 		/**
@@ -688,10 +734,16 @@ if ( ! class_exists( 'Uich_Agent_Ability' ) ) {
 		 * @return array
 		 */
 		public static function act_get_settings() {
-			return array(
+			$on  = function_exists( 'uich_feature_enabled' ) ? uich_feature_enabled( Uich_Agent_Ready::FEATURE ) : true;
+			$out = array(
+				'enabled'  => $on,
 				'settings' => Uich_Agent_Settings::get(),
 				'defaults' => Uich_Agent_Settings::defaults(),
 			);
+			if ( ! $on ) {
+				$out['note'] = 'Agent Ready is off, so nothing for AI agents is served and its other methods are not available. Ask the site owner, then call update-settings with {"enabled": true}.';
+			}
+			return $out;
 		}
 
 		/**

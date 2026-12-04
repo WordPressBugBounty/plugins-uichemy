@@ -600,6 +600,7 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 			}
 			// The same product twice is one cart line: add the quantities up.
 			$wanted = array();
+			$used   = array();
 			foreach ( $args['items'] as $item ) {
 				$pid            = (int) $item['product_id'];
 				$qty            = isset( $item['quantity'] ) ? max( 1, (int) $item['quantity'] ) : 1;
@@ -621,9 +622,18 @@ if ( ! class_exists( 'Uich_Agent_Builtin_Tools' ) ) {
 					return new WP_Error( 'uich_agent_bad_args', sprintf( 'Product %d can only be bought one at a time.', $product->get_id() ) );
 				}
 				if ( $product->managing_stock() && ! $product->backorders_allowed() ) {
-					$stock = (int) $product->get_stock_quantity();
-					if ( $qty > $stock ) {
-						return new WP_Error( 'uich_agent_bad_args', sprintf( 'Only %1$d of product %2$d are in stock.', max( 0, $stock ), $product->get_id() ) );
+					// Variations can share their parent's stock: count every line
+					// that draws on the same stock, not each line alone.
+					$owner          = method_exists( $product, 'get_stock_managed_by_id' ) ? (int) $product->get_stock_managed_by_id() : $product->get_id();
+					$used[ $owner ] = ( isset( $used[ $owner ] ) ? $used[ $owner ] : 0 ) + $qty;
+					$stock          = (int) $product->get_stock_quantity();
+					if ( $used[ $owner ] > $stock ) {
+						return new WP_Error(
+							'uich_agent_bad_args',
+							$owner === $product->get_id()
+								? sprintf( 'Only %1$d of product %2$d are in stock.', max( 0, $stock ), $product->get_id() )
+								: sprintf( 'Only %1$d in stock in total for the options of product %2$d.', max( 0, $stock ), $owner )
+						);
 					}
 				}
 				$parts[] = $product->get_id() . ':' . $qty;

@@ -922,12 +922,7 @@ if ( ! class_exists( 'Uich_SEO_MCP' ) ) {
 			$cb_doc = Uich_SEO_Head::is_cb_document( $post->ID ) ? Uich_CB_Content::get_cb_content( $post->ID ) : null;
 			$driver = null;
 			if ( $cb_doc ) {
-				$sections = array(
-					array(
-						'uid'      => 'uich-cb-page',
-						'settings' => array( 'raw_html' => isset( $cb_doc['content']['html'] ) ? (string) $cb_doc['content']['html'] : '' ),
-					),
-				);
+				$sections = array( Uich_CB_Content::page_section( $post->ID ) );
 			} else {
 				$slug   = UiChemy_Builder_Registry::detect_post_builder( $post->ID );
 				$driver = $slug ? UiChemy_Builder_Registry::get( $slug ) : null;
@@ -947,7 +942,7 @@ if ( ! class_exists( 'Uich_SEO_MCP' ) ) {
 			foreach ( $images as $req ) {
 				$uid  = isset( $req['section'] ) ? (string) $req['section'] : '';
 				if ( '' === $uid && $cb_doc ) {
-					$uid = 'uich-cb-page';
+					$uid = Uich_CB_Content::PAGE_SECTION_ID;
 				}
 				$path = isset( $req['path'] ) ? (string) $req['path'] : '';
 				$deco = ! empty( $req['decorative'] );

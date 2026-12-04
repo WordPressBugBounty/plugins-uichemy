@@ -223,7 +223,7 @@ if ( ! class_exists( 'UiChemy_Composer_Builder_Actions' ) ) {
 			// Converting with no html: what the post already shows becomes the
 			// starting markup, so the page does not go blank on conversion.
 			if ( $converting && ! array_key_exists( 'html', $fields ) ) {
-				$fields = array_merge( self::existing_content( $post_id, $fields ), $fields );
+				$fields = array_merge( self::authored_policy( $post_id, self::existing_content( $post_id, $fields ) ), $fields );
 			}
 
 			$media  = self::sideload( $fields, $params );
@@ -362,6 +362,56 @@ if ( ! class_exists( 'UiChemy_Composer_Builder_Actions' ) ) {
 
 			$raw = (string) get_post_field( 'post_content', $post_id );
 			return array( 'html' => has_blocks( $raw ) ? do_blocks( $raw ) : wpautop( $raw ) );
+		}
+
+		/**
+		 * The post's own code, filtered by the rule its author saves under.
+		 *
+		 * Converting copies what the post already has (its sections' html, css and
+		 * js) into a builder document saved by the caller. That copy is the post
+		 * author's work, not the caller's: an administrator converting a
+		 * Contributor's post must not turn the Contributor's script into code the
+		 * page prints. So it keeps its code only when the post's author may author
+		 * code and no one without that right edited it last; otherwise it goes
+		 * through the same filter a Contributor's own save does (markup through
+		 * kses, CSS cleaned, JS dropped).
+		 *
+		 * @param int                  $post_id Post being converted.
+		 * @param array<string,string> $fields  Fields read from the post (action field names).
+		 * @return array<string,string>
+		 */
+		private static function authored_policy( $post_id, array $fields ) {
+			if ( empty( $fields ) || ! class_exists( 'Uich_CB_Code_Policy' ) || ! class_exists( 'Uich_CB_Content' ) ) {
+				return $fields;
+			}
+
+			if ( class_exists( 'Uich_Dynamic' ) ) {
+				$trusted = Uich_Dynamic::author_trusted( (int) $post_id );
+			} else {
+				$author  = (int) get_post_field( 'post_author', $post_id );
+				$trusted = $author > 0 && user_can( $author, 'unfiltered_html' );
+			}
+			if ( $trusted ) {
+				return $fields;
+			}
+
+			$content = array();
+			foreach ( $fields as $name => $value ) {
+				if ( isset( self::FIELDS[ $name ] ) ) {
+					$content[ self::FIELDS[ $name ] ] = (string) $value;
+				}
+			}
+			// No baseline: none of it is unchanged code the caller already had.
+			$clean = Uich_CB_Code_Policy::apply( $content, array(), false );
+
+			$out = array();
+			foreach ( $fields as $name => $value ) {
+				$key          = isset( self::FIELDS[ $name ] ) ? self::FIELDS[ $name ] : '';
+				$out[ $name ] = ( '' !== $key && isset( $clean[ $key ] ) ) ? $clean[ $key ] : '';
+			}
+			return array_filter( $out, static function ( $v ) {
+				return '' !== $v;
+			} );
 		}
 
 		/**

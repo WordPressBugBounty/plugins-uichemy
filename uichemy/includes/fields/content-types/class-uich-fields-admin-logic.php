@@ -1932,6 +1932,72 @@ class Uich_Fields_Admin_Logic {
 	}
 
 	/**
+	 * Warnings naming each capability mapping that was sent but not stored because its target is refused
+	 * (a capability anyone has, or a core capability a meta capability may not map to).
+	 *
+	 * @param mixed  $data    Raw request data.
+	 * @param array  $meta    Sanitized meta.
+	 * @param string $context cpt | taxonomy.
+	 * @return string[]
+	 */
+	private static function dropped_capability_warnings( $data, $meta, $context ) {
+		if ( ! is_array( $data ) || empty( $data['capabilities'] ) || ! is_array( $data['capabilities'] ) ) {
+			return array();
+		}
+		$allowed = 'taxonomy' === $context ? Uich_Fields_Fields::get_taxonomy_capability_keys() : Uich_Fields_Fields::get_cpt_capability_keys();
+		$stored  = ( isset( $meta['capabilities'] ) && is_array( $meta['capabilities'] ) ) ? $meta['capabilities'] : array();
+		$dropped = array();
+		foreach ( $allowed as $cap_key ) {
+			if ( ! isset( $data['capabilities'][ $cap_key ] ) || ! is_scalar( $data['capabilities'][ $cap_key ] ) ) {
+				continue;
+			}
+			$sent = trim( (string) $data['capabilities'][ $cap_key ] );
+			if ( '' === $sent || isset( $stored[ $cap_key ] ) ) {
+				continue;
+			}
+			$dropped[] = $cap_key . ' → ' . sanitize_text_field( $sent );
+		}
+		if ( empty( $dropped ) ) {
+			return array();
+		}
+		return array(
+			sprintf(
+				/* translators: %s: comma-separated list of "capability → target" mappings. */
+				_n(
+					'Saved, but this capability mapping was not stored because its target capability is not allowed, so the default is used: %s.',
+					'Saved, but these capability mappings were not stored because their target capabilities are not allowed, so the defaults are used: %s.',
+					count( $dropped ),
+					'uichemy'
+				),
+				implode( ', ', $dropped )
+			),
+		);
+	}
+
+	/**
+	 * The error for a key that was sent but has nothing left after cleaning (only characters outside
+	 * a to z, 0 to 9, hyphen and underscore), so it is not reported as missing.
+	 *
+	 * @param mixed  $data     Raw request data.
+	 * @param array  $meta     Sanitized meta.
+	 * @param string $key_name post_type_key | taxonomy_key.
+	 * @return WP_Error|null
+	 */
+	private static function key_emptied_by_sanitize_error( $data, $meta, $key_name ) {
+		if ( ! empty( $meta[ $key_name ] ) || ! is_array( $data ) || ! isset( $data[ $key_name ] ) || ! is_scalar( $data[ $key_name ] ) ) {
+			return null;
+		}
+		if ( '' === trim( (string) $data[ $key_name ] ) ) {
+			return null;
+		}
+		return new WP_Error(
+			'uich_ct_invalid',
+			__( 'Key may only use lowercase letters a to z, numbers 0 to 9, hyphens and underscores.', 'uichemy' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	/**
 	 * Create or update CPT definition.
 	 *
 	 * @param int   $post_id Post ID or 0 for new.
@@ -1975,6 +2041,11 @@ class Uich_Fields_Admin_Logic {
 			$requested          = $meta['taxonomies'];
 			$meta['taxonomies'] = array_values( array_filter( $requested, array( __CLASS__, 'known_or_pending_taxonomy' ) ) );
 			$dropped_taxonomies = array_values( array_diff( $requested, $meta['taxonomies'] ) );
+		}
+
+		$key_charset_error = self::key_emptied_by_sanitize_error( $data, $meta, 'post_type_key' );
+		if ( is_wp_error( $key_charset_error ) ) {
+			return $key_charset_error;
 		}
 
 		if ( empty( $meta['post_type_key'] ) || empty( $meta['label'] ) ) {
@@ -2208,6 +2279,7 @@ class Uich_Fields_Admin_Logic {
 				$trashed_owner
 			);
 		}
+		$warnings = array_merge( $warnings, self::dropped_capability_warnings( $data, $meta, 'cpt' ) );
 		if ( ! empty( $dropped_taxonomies ) ) {
 			$warnings[] = sprintf(
 				/* translators: %s: comma-separated list of taxonomy keys that were not attached. */
@@ -2260,6 +2332,11 @@ class Uich_Fields_Admin_Logic {
 		// so taxonomies saved before this stay as they are.
 		if ( ! absint( $post_id ) && ! array_key_exists( 'show_in_rest', $meta ) ) {
 			$meta['show_in_rest'] = ! isset( $meta['public'] ) || (bool) $meta['public'];
+		}
+
+		$key_charset_error = self::key_emptied_by_sanitize_error( $data, $meta, 'taxonomy_key' );
+		if ( is_wp_error( $key_charset_error ) ) {
+			return $key_charset_error;
 		}
 
 		if ( empty( $meta['taxonomy_key'] ) || empty( $meta['label'] ) ) {
@@ -2465,7 +2542,10 @@ class Uich_Fields_Admin_Logic {
 
 		// Keep the existing default term in step with the definition (rename in place instead of
 		// stranding an orphan; apply a slug/description core ignored when it adopted a same-name term).
-		$warnings = self::sync_default_term( (string) $meta['taxonomy_key'], $meta );
+		$warnings = array_merge(
+			self::sync_default_term( (string) $meta['taxonomy_key'], $meta ),
+			self::dropped_capability_warnings( $data, $meta, 'taxonomy' )
+		);
 
 		if ( class_exists( 'Uich_Fields_Register' ) ) {
 			Uich_Fields_Register::get_instance()->flush_cache();
@@ -2699,9 +2779,78 @@ class Uich_Fields_Admin_Logic {
 					}
 				}
 			}
+
+			// 3. The same for the sub fields of a repeater: one row holds one value per name.
+			foreach ( $meta['fields'] as $i => $f ) {
+				if ( is_array( $f ) && isset( $f['fields'] ) && is_array( $f['fields'] ) ) {
+					$meta['fields'][ $i ]['fields'] = self::finalize_sub_fields( $f['fields'], isset( $f['label'] ) && '' !== (string) $f['label'] ? (string) $f['label'] : (string) ( $f['name'] ?? '' ), $warnings );
+				}
+			}
 		}
 
 		return $meta;
+	}
+
+	/**
+	 * Strip the editor-only `_isNew` flag from a sub field list and give every sub field a name of its own,
+	 * at every depth. Names are compared as stored, because a row is keyed by exactly that name.
+	 *
+	 * @param array  $fields   Sub field configs.
+	 * @param string $parent   Label of the field that holds them, for the warning.
+	 * @param array  $warnings Receives a message for every sub field that was renamed.
+	 * @return array
+	 */
+	private static function finalize_sub_fields( $fields, $parent, &$warnings ) {
+		$seen = array();
+		foreach ( $fields as $i => $f ) {
+			if ( ! is_array( $f ) ) {
+				continue;
+			}
+			unset( $fields[ $i ]['_isNew'] );
+			if ( isset( $f['fields'] ) && is_array( $f['fields'] ) ) {
+				$fields[ $i ]['fields'] = self::finalize_sub_fields( $f['fields'], isset( $f['label'] ) && '' !== (string) $f['label'] ? (string) $f['label'] : (string) ( $f['name'] ?? '' ), $warnings );
+			}
+			if ( ! isset( $f['name'] ) || ! is_scalar( $f['name'] ) || '' === (string) $f['name'] ) {
+				continue;
+			}
+			$name = (string) $f['name'];
+			if ( isset( $seen[ $name ] ) ) {
+				$n = 2;
+				while ( isset( $seen[ $name . '_' . $n ] ) || self::sub_field_name_taken( $fields, $name . '_' . $n ) ) {
+					++$n;
+				}
+				$new                  = $name . '_' . $n;
+				$fields[ $i ]['name'] = $new;
+				$warnings[]           = sprintf(
+					/* translators: 1: label of the repeater, 2: the sub field name that was already used, 3: the name the later sub field was saved as */
+					__( 'In “%1$s”, another sub field already used the name “%2$s”, so a later sub field was saved as “%3$s”.', 'uichemy' ),
+					$parent,
+					$name,
+					$new
+				);
+				$name = $new;
+			}
+			$seen[ $name ] = true;
+		}
+		// A rename here only ever renames a duplicate, and the first sub field keeps the name, so rules that
+		// point at that name still point at a sub field that has it. Nothing to remap.
+		return $fields;
+	}
+
+	/**
+	 * Whether any sub field in the list already carries this name.
+	 *
+	 * @param array  $fields Sub field configs.
+	 * @param string $name   Name to look for.
+	 * @return bool
+	 */
+	private static function sub_field_name_taken( $fields, $name ) {
+		foreach ( $fields as $f ) {
+			if ( is_array( $f ) && isset( $f['name'] ) && is_scalar( $f['name'] ) && (string) $f['name'] === $name ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -3240,6 +3389,7 @@ class Uich_Fields_Admin_Logic {
 		}
 
 		// Capabilities are deliberately NOT revoked here.
+		$found = Uich_Fields_Model_Writer::lookup( $post_id );
 		$moved = Uich_Fields_Model_Writer::trash( $post_id );
 		if ( is_wp_error( $moved ) ) {
 			return $moved;
@@ -3247,10 +3397,38 @@ class Uich_Fields_Admin_Logic {
 
 		self::after_definition_change( isset( $def_meta['kind'] ) ? $def_meta['kind'] : '', 'deleted', $post_id, $def_meta );
 
-		return array(
+		$result = array(
 			'id'      => (int) $post_id,
 			'message' => __( 'Moved to Trash.', 'uichemy' ),
 		);
+		// A trashed definition answers to a different id, so name it: that is the id the Trash list,
+		// restore and permanent delete use.
+		$trash_id = $found ? Uich_Fields_Model_Writer::id_of( $found['kind'], $found['key'], true ) : 0;
+		if ( $trash_id > 0 ) {
+			$result['trash_id'] = $trash_id;
+		}
+		return $result;
+	}
+
+	/**
+	 * The trash id of a trashed definition, found from the id it had while it was live.
+	 *
+	 * @param int $live_id Id the definition had before it was trashed.
+	 * @return int Trash id, or 0 when no trashed definition had that id.
+	 */
+	private static function trash_id_for_live_id( $live_id ) {
+		$live_id = (int) $live_id;
+		if ( $live_id < 1 ) {
+			return 0;
+		}
+		foreach ( Uich_Fields_Model_Rows::read_trash() as $kind => $defs ) {
+			foreach ( array_keys( (array) $defs ) as $key ) {
+				if ( Uich_Fields_Model_Writer::id_for( (string) $kind, (string) $key ) === $live_id ) {
+					return Uich_Fields_Model_Writer::id_of( (string) $kind, (string) $key, true );
+				}
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -3268,7 +3446,16 @@ class Uich_Fields_Admin_Logic {
 			);
 		}
 
-		$found = Uich_Fields_Model_Writer::lookup( $post_id );
+		$requested_id = (int) $post_id;
+		$found        = Uich_Fields_Model_Writer::lookup( $post_id );
+		if ( ! $found ) {
+			// The id the delete call was sent (the definition's live id) also restores it.
+			$trash_id = self::trash_id_for_live_id( $post_id );
+			if ( $trash_id > 0 ) {
+				$post_id = $trash_id;
+				$found   = Uich_Fields_Model_Writer::lookup( $post_id );
+			}
+		}
 		if ( ! $found ) {
 			return new WP_Error( 'uich_ct_invalid_post', __( 'Invalid item.', 'uichemy' ), array( 'status' => 400 ) );
 		}
@@ -3307,7 +3494,7 @@ class Uich_Fields_Admin_Logic {
 				'success' => true,
 				'dry_run' => true,
 				'would'   => 'restore',
-				'id'      => (int) $post_id,
+				'id'      => $requested_id,
 				'kind'    => $found['kind'],
 				'key'     => $found['key'],
 			);
@@ -3320,10 +3507,16 @@ class Uich_Fields_Admin_Logic {
 
 		self::after_definition_change( 'cpt' === $found['kind'] ? 'cpt' : ( 'tax' === $found['kind'] ? 'taxonomy' : 'group_fields' ), 'restored', $post_id );
 
-		return array(
-			'id'      => (int) $post_id,
+		$result = array(
+			'id'      => $requested_id,
 			'message' => __( 'Restored.', 'uichemy' ),
 		);
+		// `id` stays the id that was sent; the restored definition answers to its live id again.
+		$restored_id = Uich_Fields_Model_Writer::id_of( $found['kind'], $found['key'], false );
+		if ( $restored_id > 0 ) {
+			$result['restored_id'] = $restored_id;
+		}
+		return $result;
 	}
 
 	/**
@@ -3343,6 +3536,14 @@ class Uich_Fields_Admin_Logic {
 				__( 'You do not have permission to do this.', 'uichemy' ),
 				array( 'status' => 403 )
 			);
+		}
+
+		// The id the delete call was sent (the definition's live id) also deletes it from the Trash.
+		if ( ! Uich_Fields_Model_Writer::lookup( $post_id ) ) {
+			$trash_id = self::trash_id_for_live_id( $post_id );
+			if ( $trash_id > 0 ) {
+				$post_id = $trash_id;
+			}
 		}
 
 		$def_meta = self::model_definition_meta( $post_id );

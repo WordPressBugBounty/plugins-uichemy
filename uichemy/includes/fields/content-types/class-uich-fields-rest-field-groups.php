@@ -262,8 +262,14 @@ class Uich_Fields_REST_Field_Groups {
 	 */
 	public function create_item( $request ) {
 		$data = $request->get_param( 'data' );
+		// Without the `data` object nothing in the request is read, so saving would create an empty group
+		// and report success. An empty `data` object is still a deliberate empty group.
 		if ( ! is_array( $data ) ) {
-			$data = array();
+			return new WP_Error(
+				'uich_fg_data_required',
+				__( 'Send the field group inside a "data" object, for example {"data":{"title":"…","fields":[…]}}.', 'uichemy' ),
+				array( 'status' => 400 )
+			);
 		}
 
 		$key_error = $this->assert_submitted_key_well_formed( $data );

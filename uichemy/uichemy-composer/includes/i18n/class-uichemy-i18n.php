@@ -30,14 +30,34 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 	class UiChemy_I18n {
 
 		/**
+		 * UiChemy Multilingual, when it runs (it never runs next to WPML or Polylang).
+		 *
+		 * @var Uich_L10n_I18n_Provider|null
+		 */
+		private static $provider = null;
+
+		/**
+		 * Let UiChemy Multilingual answer every method here. Null removes it.
+		 *
+		 * @param Uich_L10n_I18n_Provider|null $provider Provider.
+		 * @return void
+		 */
+		public static function set_provider( $provider ) {
+			self::$provider = ( interface_exists( 'Uich_L10n_I18n_Provider' ) && $provider instanceof Uich_L10n_I18n_Provider ) ? $provider : null;
+		}
+
+		/**
 		 * Which multilingual plugin is driving the site.
 		 *
 		 * Polylang wins when both are present (they are mutually exclusive in
 		 * practice; this only decides which API a freak install is read through).
 		 *
-		 * @return string 'polylang', 'wpml', or '' when the site is single-language.
+		 * @return string 'polylang', 'wpml', 'uichemy' (UiChemy Multilingual), or '' when the site is single-language.
 		 */
 		public static function engine() {
+			if ( null !== self::$provider ) {
+				return 'uichemy';
+			}
 			if ( function_exists( 'pll_current_language' ) && function_exists( 'pll_get_post' ) ) {
 				return 'polylang';
 			}
@@ -63,6 +83,8 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 		 */
 		public static function default_language() {
 			switch ( self::engine() ) {
+				case 'uichemy':
+					return (string) self::$provider->default_language();
 				case 'polylang':
 					$lang = pll_default_language();
 					return is_string( $lang ) ? $lang : '';
@@ -80,6 +102,8 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 		 */
 		public static function current_language() {
 			switch ( self::engine() ) {
+				case 'uichemy':
+					return (string) self::$provider->current_language();
 				case 'polylang':
 					$lang = pll_current_language();
 					return is_string( $lang ) ? $lang : '';
@@ -108,6 +132,8 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 		 */
 		public static function languages() {
 			switch ( self::engine() ) {
+				case 'uichemy':
+					return array_values( array_map( 'strval', (array) self::$provider->languages() ) );
 				case 'polylang':
 					$list = pll_languages_list( array( 'fields' => 'slug' ) );
 					return is_array( $list ) ? array_values( array_map( 'strval', $list ) ) : array();
@@ -133,6 +159,9 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 			}
 
 			switch ( self::engine() ) {
+				case 'uichemy':
+					$translated = (int) self::$provider->post_id_in( $post_id, $lang, $post_type );
+					return $translated > 0 ? $translated : $post_id;
 				case 'polylang':
 					$translated = (int) pll_get_post( $post_id, $lang );
 					return $translated > 0 ? $translated : $post_id;
@@ -161,6 +190,10 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 		 * @return int
 		 */
 		public static function original_post_id( $post_id, $post_type = '' ) {
+			// UiChemy Multilingual answers the identity without loading every listed post.
+			if ( 'uichemy' === self::engine() && (int) $post_id > 0 && method_exists( self::$provider, 'identity' ) ) {
+				return (int) self::$provider->identity( (int) $post_id );
+			}
 			return self::post_id_in( $post_id, self::default_language(), $post_type );
 		}
 
@@ -190,6 +223,9 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 			}
 
 			switch ( self::engine() ) {
+				case 'uichemy':
+					$translated = (int) self::$provider->term_id_in( $term_id, $taxonomy, $lang );
+					return $translated > 0 ? $translated : $term_id;
 				case 'polylang':
 					if ( ! function_exists( 'pll_get_term' ) ) {
 						return $term_id;
@@ -223,6 +259,8 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 		public static function home_url( $lang = '' ) {
 			$lang = '' === (string) $lang ? self::current_language() : (string) $lang;
 			switch ( self::engine() ) {
+				case 'uichemy':
+					return (string) self::$provider->home_url( $lang );
 				case 'polylang':
 					if ( function_exists( 'pll_home_url' ) ) {
 						return (string) pll_home_url( $lang );
@@ -261,6 +299,9 @@ if ( ! class_exists( 'UiChemy_I18n' ) ) {
 		public static function switcher_items() {
 			$items = array();
 			switch ( self::engine() ) {
+				case 'uichemy':
+					$items = (array) self::$provider->switcher_items();
+					break;
 				case 'polylang':
 					if ( ! function_exists( 'pll_the_languages' ) ) {
 						break;

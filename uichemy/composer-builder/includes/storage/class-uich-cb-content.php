@@ -101,8 +101,23 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 		const META_SAVE_REV = '_uichemy_cb_save_rev';
 		private static $save_locks = array();
 
+		/**
+		 * Whether this request's database answers GET_LOCK(); null until known.
+		 *
+		 * @var bool|null
+		 */
+		private static $advisory_locks = null;
+
+		/** Seconds a save waits for another save of the same page. */
+		const LOCK_WAIT = 5;
+
+		/** Seconds after which a row lock left by a crashed request may be taken over. */
+		const ROW_LOCK_TTL = 60;
+
 		/** Serialize all canonical readers/writers, including first saves (no meta row yet).
 		 * MySQL advisory locks work across PHP workers and persistent object caches.
+		 * A database without GET_LOCK() (the SQLite integration) gets an
+		 * equivalent row lock in the options table instead.
 		 * Never fall back to an unlocked read/check/write if the DB refuses a lock.
 		 */
 		private static function with_save_lock( $post_id, $callback ) {
@@ -111,8 +126,23 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 			if ( ! empty( self::$save_locks[ $key ] ) ) {
 				return $callback();
 			}
-			if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $key ) ) ) {
-				return new WP_Error( 'uich_cb_save_busy', __( 'This page is being saved. Try again shortly.', 'uichemy' ), array( 'status' => 503 ) );
+			$row_token = false;
+			if ( self::use_advisory_lock() ) {
+				$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $key ) );
+				// MySQL / MariaDB answer 1 (locked), 0 (timed out) or NULL. Any
+				// other answer, or a query error, means the database does not
+				// implement advisory locks: switch to the row lock for this request.
+				if ( '1' !== (string) $got && ( ( null !== $got && '0' !== (string) $got ) || ( null === $got && '' !== (string) $wpdb->last_error ) ) ) {
+					self::$advisory_locks = false;
+				} elseif ( '1' !== (string) $got ) {
+					return self::busy_error();
+				}
+			}
+			if ( ! self::use_advisory_lock() ) {
+				$row_token = self::acquire_row_lock( $key );
+				if ( false === $row_token ) {
+					return self::busy_error();
+				}
 			}
 			self::$save_locks[ $key ] = true;
 			wp_cache_delete( (int) $post_id, 'post_meta' );
@@ -120,11 +150,106 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 				return $callback();
 			} finally {
 				unset( self::$save_locks[ $key ] );
-				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $key ) );
+				if ( false !== $row_token ) {
+					self::release_row_lock( $key, $row_token );
+				} else {
+					$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $key ) );
+				}
 			}
 		}
 
+		/** The answer a save gets while another save of the same page holds the lock. */
+		private static function busy_error() {
+			return new WP_Error( 'uich_cb_save_busy', __( 'This page is being saved. Try again shortly.', 'uichemy' ), array( 'status' => 503 ) );
+		}
+
+		/**
+		 * Use MySQL / MariaDB advisory locks (GET_LOCK)?
+		 *
+		 * False on the SQLite database integration, which has no GET_LOCK(), and
+		 * after GET_LOCK() gave an answer only a database without it gives.
+		 *
+		 * @return bool
+		 */
+		private static function use_advisory_lock() {
+			if ( null === self::$advisory_locks ) {
+				global $wpdb;
+				$sqlite = ( defined( 'DB_ENGINE' ) && 'sqlite' === strtolower( (string) DB_ENGINE ) )
+					|| ( class_exists( 'WP_SQLite_DB', false ) && $wpdb instanceof WP_SQLite_DB );
+
+				/**
+				 * Whether builder saves are serialised with GET_LOCK() (true) or
+				 * with a row in the options table (false).
+				 *
+				 * @since 5.9.2
+				 *
+				 * @param bool $use True on MySQL / MariaDB, false on SQLite.
+				 */
+				self::$advisory_locks = (bool) apply_filters( 'uichemy_cb_use_advisory_lock', ! $sqlite );
+			}
+			return self::$advisory_locks;
+		}
+
+		/**
+		 * Take the options-table lock for $key, waiting up to LOCK_WAIT seconds.
+		 *
+		 * INSERT IGNORE on the unique option_name is atomic on every database
+		 * WordPress runs on (core's upgrader lock relies on the same thing). A
+		 * lock older than ROW_LOCK_TTL was left by a request that died, and is
+		 * taken over with a compare-and-swap so only one waiter can win it.
+		 *
+		 * @param string $key Lock key.
+		 * @return string|false The value that proves ownership, or false.
+		 */
+		private static function acquire_row_lock( $key ) {
+			global $wpdb;
+			$name     = $key . '_lock';
+			$deadline = microtime( true ) + self::LOCK_WAIT;
+			do {
+				$value = ( time() + self::ROW_LOCK_TTL ) . ':' . wp_generate_password( 12, false );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- an atomic lock cannot go through the options API or its cache.
+				if ( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", $name, $value ) ) ) {
+					return $value;
+				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see above.
+				$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+				if ( null !== $held && (int) $held < time() ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see above.
+					if ( $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $value, $name, $held ) ) ) {
+						return $value;
+					}
+				}
+				if ( null !== $held || '' !== (string) $wpdb->last_error ) {
+					usleep( 100000 );
+				}
+			} while ( microtime( true ) < $deadline );
+			return false;
+		}
+
+		/**
+		 * Release the options-table lock, only if this request still owns it.
+		 *
+		 * @param string $key   Lock key.
+		 * @param string $value Value returned by acquire_row_lock().
+		 * @return void
+		 */
+		private static function release_row_lock( $key, $value ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- see acquire_row_lock().
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $key . '_lock', $value ) );
+		}
+
 		const META_ENABLED = '_uichemy_cb_enabled';
+
+		/**
+		 * Meta key: content imported from another editor, not on the site yet.
+		 *
+		 * Holds md5 of the post_content it was imported from. Until the first
+		 * builder save (Update / Publish) visitors keep seeing that content; only
+		 * the builder's canvas and the editor's preview show the imported
+		 * document. Not revisioned: it is a state of the post, not of a version.
+		 */
+		const META_PENDING_IMPORT = '_uichemy_cb_import_pending';
 
 		/**
 		 * Meta key: the builder layout (JSON AST).
@@ -174,6 +299,13 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 		 * Current document schema version.
 		 */
 		const SCHEMA_VERSION = 2;
+
+		/**
+		 * The id of the one section a document renders as (to_editor_sections()).
+		 * Modules that address a document's text by section (SEO findings,
+		 * Multilingual units `sec:{id}:…`) read it from here, or page_section().
+		 */
+		const PAGE_SECTION_ID = 'uich-cb-page';
 
 		/**
 		 * Post types the builder never offers itself for, whatever their
@@ -479,7 +611,41 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 		 * @return bool
 		 */
 		public static function is_enabled( $post_id ) {
-			return '1' === (string) get_post_meta( (int) $post_id, self::META_ENABLED, true );
+			$post_id = (int) $post_id;
+			if ( '1' === (string) get_post_meta( $post_id, self::META_ENABLED, true ) ) {
+				return true;
+			}
+			// An import not yet published is the builder's page only where the
+			// person editing it looks: the canvas and the preview.
+			return self::is_pending_import( $post_id ) && self::in_editor_view( $post_id );
+		}
+
+		/**
+		 * Was this post's content imported into the builder and not yet saved
+		 * from it, so the site still shows the content it came from?
+		 *
+		 * @param int $post_id Post ID.
+		 * @return bool
+		 */
+		public static function is_pending_import( $post_id ) {
+			return '' !== (string) get_post_meta( (int) $post_id, self::META_PENDING_IMPORT, true );
+		}
+
+		/**
+		 * Is this request the builder's canvas or a preview, for someone who may
+		 * edit the post?
+		 *
+		 * @param int $post_id Post ID.
+		 * @return bool
+		 */
+		private static function in_editor_view( $post_id ) {
+			if ( is_admin() || ! current_user_can( 'edit_post', $post_id ) ) {
+				return false;
+			}
+			if ( class_exists( 'Uich_CB_Canvas' ) && Uich_CB_Canvas::is_canvas() ) {
+				return true;
+			}
+			return did_action( 'wp' ) && is_preview() && (int) get_queried_object_id() === $post_id;
 		}
 
 		/**
@@ -502,6 +668,7 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 			}
 
 			delete_post_meta( $post_id, self::META_ENABLED );
+			delete_post_meta( $post_id, self::META_PENDING_IMPORT );
 		}
 
 		/**
@@ -781,9 +948,32 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 
 			return array(
 				array(
-					'id'       => 'uich-cb-page',
+					'id'       => self::PAGE_SECTION_ID,
 					'settings' => $settings,
 				),
+			);
+		}
+
+		/**
+		 * A builder document as the one Composer section it renders as, in the
+		 * neutral section shape the builder drivers return: `{ uid, settings:
+		 * { raw_html } }`. Shared by the SEO and Multilingual modules, which read a
+		 * document's markup the way they read any Composer section. null when the
+		 * post is not a builder document; raw_html may be ''.
+		 *
+		 * @param int $post_id Post ID.
+		 * @return array|null
+		 */
+		public static function page_section( $post_id ) {
+			$post_id = (int) $post_id;
+			if ( ! self::is_enabled( $post_id ) ) {
+				return null;
+			}
+			$fields = self::get_cb_content_fields( $post_id );
+
+			return array(
+				'uid'      => self::PAGE_SECTION_ID,
+				'settings' => array( 'raw_html' => isset( $fields['html'] ) ? (string) $fields['html'] : '' ),
 			);
 		}
 
@@ -867,6 +1057,35 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 				return self::write_unlocked( $target_id, $document, $bump_rev );
 			} );
 			return ! is_wp_error( $result ) && $result;
+		}
+
+		/**
+		 * Advance the save token without writing the document.
+		 *
+		 * For a change that reaches the document some other way — a revision
+		 * restore — so an editor tab that loaded the page before it gets the
+		 * conflict on its next save instead of silently writing over it.
+		 *
+		 * @param int $post_id Post ID.
+		 * @return int|false The new token, or false.
+		 */
+		public static function advance_save_rev( $post_id ) {
+			$post_id = (int) $post_id;
+			$result  = self::with_save_lock( $post_id, static function () use ( $post_id ) {
+				$rev = (int) get_post_meta( $post_id, self::META_SAVE_REV, true ) + 1;
+				return update_metadata( 'post', $post_id, self::META_SAVE_REV, $rev ) ? $rev : false;
+			} );
+			return is_wp_error( $result ) ? false : $result;
+		}
+
+		/**
+		 * The current save token (the `rev` the editor sends back with a save).
+		 *
+		 * @param int $post_id Post ID.
+		 * @return int
+		 */
+		public static function get_save_rev( $post_id ) {
+			return (int) get_post_meta( (int) $post_id, self::META_SAVE_REV, true );
 		}
 
 		private static function write_unlocked( $target_id, array $document, $bump_rev = true ) {
@@ -1061,6 +1280,8 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 
 			update_post_meta( $post_id, self::META_VERSION, self::SCHEMA_VERSION );
 			self::set_enabled( $post_id, true );
+			// Saved from the builder: an import waiting for this goes live now.
+			delete_post_meta( $post_id, self::META_PENDING_IMPORT );
 
 			// The semantic mirror + any derived caches. Its wp_update_post() fires
 			// core's post_updated revision hook; a save that asked for no revision
@@ -1308,10 +1529,21 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 		 */
 		public static function has_foreign_content( $post_id ) {
 			$post_id = (int) $post_id;
-			if ( self::is_enabled( $post_id ) || 0 !== self::get_version( $post_id ) ) {
+			$content = (string) get_post_field( 'post_content', $post_id );
+			// Imported but not published yet: the import still stands while the
+			// content it came from is unchanged. Edited in the other editor since
+			// (or that version restored), the content is asked about again.
+			$pending = (string) get_post_meta( $post_id, self::META_PENDING_IMPORT, true );
+			if ( '' !== $pending ) {
+				if ( 0 !== self::get_version( $post_id ) && md5( $content ) === $pending ) {
+					return false;
+				}
+				return '' !== trim( $content );
+			}
+			if ( '1' === (string) get_post_meta( $post_id, self::META_ENABLED, true ) || 0 !== self::get_version( $post_id ) ) {
 				return false;
 			}
-			return '' !== trim( (string) get_post_field( 'post_content', $post_id ) );
+			return '' !== trim( $content );
 		}
 
 		/**
@@ -1399,7 +1631,20 @@ if ( ! class_exists( 'Uich_CB_Content' ) ) {
 			$document                    = self::empty_cb_content();
 			$document['content']['html'] = '<section class="uich-cb-imported">' . "\n" . trim( $html ) . "\n" . '</section>';
 
-			return true === self::save_cb_content( $post_id, $document );
+			// Stored for the builder only. The post is not claimed and its
+			// post_content is not rewritten, so visitors keep the page as it is
+			// until the user presses Update or Publish (save_cb_content()).
+			$result = self::with_save_lock( $post_id, static function () use ( $post_id, $document, $raw ) {
+				$prepared = self::prepare_for_storage( $post_id, self::normalize( $document ) );
+				if ( ! self::write_unlocked( $post_id, $prepared ) ) {
+					return false;
+				}
+				update_post_meta( $post_id, self::META_VERSION, self::SCHEMA_VERSION );
+				update_post_meta( $post_id, self::META_PENDING_IMPORT, md5( $raw ) );
+				return true;
+			} );
+
+			return true === $result;
 		}
 
 		/**

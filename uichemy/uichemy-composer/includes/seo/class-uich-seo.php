@@ -116,6 +116,9 @@ if ( ! class_exists( 'Uich_SEO' ) ) {
 			add_filter( 'uichemy_custom_code_output', array( __CLASS__, 'strip_head_tags' ), 10, 3 );
 			add_filter( 'uichemy_site_head_merge', array( __CLASS__, 'merge_site_head' ), 10, 3 );
 			add_action( 'admin_init', array( __CLASS__, 'maybe_queue_first_build' ) );
+			if ( ! is_admin() ) {
+				add_action( 'template_redirect', array( 'Uich_SEO_Resolver', 'loop_page_redirect' ), 9 );
+			}
 			// Cleanup on delete lives with the rest of the plugin's in
 			// uichemy-composer/uninstall.php (step 4), run from the root uninstall.php.
 			add_action( 'admin_init', array( __CLASS__, 'maybe_catch_up' ) );

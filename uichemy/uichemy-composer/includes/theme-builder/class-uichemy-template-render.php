@@ -44,6 +44,13 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		private static $content_docs = array();
 
 		/**
+		 * Block editor templates whose blocks are rendering right now, innermost last.
+		 *
+		 * @var int[]
+		 */
+		private static $block_templates = array();
+
+		/**
 		 * The template being rendered right now, or 0 outside one.
 		 *
 		 * @return int
@@ -60,6 +67,20 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		 */
 		public static function enter_post_content( $content ) {
 			self::$rendering[] = 0;
+			// The shown post's content printed by a template (`{{ post.content }}` on a
+			// single view) is that post's content as a theme prints it in the loop. The
+			// template renders outside the loop, so a filter that answers only in the
+			// loop (the Composer builder's document, Uich_CB_Render::maybe_render())
+			// printed the post_content mirror instead: a Composer page inside a page
+			// template showed empty loops and untranslated text (NEW-Q1-2 made such a
+			// template apply). The loop flag is put back in leave_post_content().
+			global $wp_query;
+			$lift = $wp_query instanceof WP_Query && ! $wp_query->in_the_loop && is_singular()
+				&& (int) get_the_ID() > 0 && (int) get_the_ID() === (int) get_queried_object_id();
+			if ( $lift ) {
+				$wp_query->in_the_loop = true;
+			}
+			self::$loop_lifts[] = $lift;
 			// The page's own blocks are judged by the page's author, not the template's
 			// (Uich_Dynamic::author_trusted()).
 			$doc = class_exists( 'Uich_Dynamic' ) && method_exists( 'Uich_Dynamic', 'push_document' ) ? (int) get_the_ID() : 0;
@@ -85,8 +106,21 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 				array_pop( self::$rendering );
 				self::pop_content_doc();
 			}
+			if ( self::$loop_lifts && array_pop( self::$loop_lifts ) ) {
+				global $wp_query;
+				if ( $wp_query instanceof WP_Query ) {
+					$wp_query->in_the_loop = false;
+				}
+			}
 			return $content;
 		}
+
+		/**
+		 * One entry per `the_content` call open inside a template: whether it set the loop flag.
+		 *
+		 * @var bool[]
+		 */
+		private static $loop_lifts = array();
 
 		/**
 		 * Undo the document enter_post_content() pushed, if any.
@@ -476,6 +510,8 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 
 			self::$render_id = $id;
 			add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue_elementor_styles' ), 5 );
+			// Before the footer prints its scripts: see enqueue_elementor_preview_scripts().
+			add_action( 'wp_footer', array( __CLASS__, 'enqueue_elementor_preview_scripts' ), 5 );
 			// Keep the preview canvas clean — no admin bar chrome over the template.
 			add_filter( 'show_admin_bar', '__return_false' );
 			// ...nor the room WordPress makes for it. The bump styles
@@ -602,6 +638,28 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		}
 
 		/**
+		 * The isolated preview of a template made in the page-builder plugin's
+		 * editor: that plugin's front-end scripts with their settings. The preview
+		 * page itself is not one of its pages, so the template's widgets queued its
+		 * front-end script while they rendered, without the settings the script
+		 * reads first, and the Theme Builder screen logged a "config is not
+		 * defined" error from that frame (OM-05). The plugin's own public
+		 * enqueue_scripts() queues both.
+		 *
+		 * @return void
+		 */
+		public static function enqueue_elementor_preview_scripts() {
+			$id = (int) self::$render_id;
+			if ( ! $id || ! class_exists( 'UiChemy_Template_CPT' ) || 'elementor' !== UiChemy_Template_CPT::editor_for( $id ) ) {
+				return;
+			}
+			if ( ! class_exists( '\Elementor\Plugin' ) || ! isset( \Elementor\Plugin::$instance->frontend ) || ! is_callable( array( \Elementor\Plugin::$instance->frontend, 'enqueue_scripts' ) ) ) {
+				return;
+			}
+			\Elementor\Plugin::$instance->frontend->enqueue_scripts();
+		}
+
+		/**
 		 * The base stylesheets the given templates' builders need, and only those.
 		 *
 		 * Elementor's frontend styles (its kit, Font Awesome, eicons and the
@@ -720,7 +778,7 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 			// (UiChemy_I18n_Strings). The scope is what keeps ordinary pages out of that path.
 			$scoped = class_exists( 'UiChemy_I18n_Strings' );
 			if ( $scoped ) {
-				UiChemy_I18n_Strings::enter();
+				UiChemy_I18n_Strings::enter( $id );
 			}
 			// Dynamic data in the template is judged by the TEMPLATE's author, not by the
 			// author of the page it is shown on (Uich_Dynamic::author_trusted()).
@@ -789,8 +847,25 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 				}
 				// Render the block content. Block "supports" inline styles print
 				// alongside the markup; base block-library CSS is enqueued via
-				// enqueue_block_styles(). do_shortcode covers any embedded shortcodes.
-				return do_shortcode( do_blocks( (string) $post->post_content ) );
+				// enqueue_block_styles(). Shortcodes run block by block on what
+				// the author wrote (block_markup_shortcodes(), rendered_block_shortcodes()),
+				// synced patterns included, never over the finished page, so
+				// text a block prints (a comment author's name, a post title)
+				// is never read as a shortcode.
+				self::$block_templates[] = (int) $id;
+				if ( 1 === count( self::$block_templates ) ) {
+					add_filter( 'render_block_data', array( __CLASS__, 'block_markup_shortcodes' ), 10, 1 );
+					add_filter( 'render_block', array( __CLASS__, 'rendered_block_shortcodes' ), 10, 2 );
+				}
+				try {
+					return do_blocks( (string) $post->post_content );
+				} finally {
+					array_pop( self::$block_templates );
+					if ( ! self::$block_templates ) {
+						remove_filter( 'render_block_data', array( __CLASS__, 'block_markup_shortcodes' ), 10 );
+						remove_filter( 'render_block', array( __CLASS__, 'rendered_block_shortcodes' ), 10 );
+					}
+				}
 			}
 
 			// Bricks renders its elements only inside its own page render, which a
@@ -811,6 +886,74 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 				return '';
 			}
 			return \Elementor\Plugin::$instance->frontend->get_builder_content_for_display( $id, true );
+		}
+
+		/**
+		 * Whether a block rendering now belongs to a block editor template
+		 * (not to the page content a Post Content block prints inside it).
+		 *
+		 * @return bool
+		 */
+		private static function in_block_template() {
+			return self::$block_templates && self::current_rendering_template() === (int) end( self::$block_templates );
+		}
+
+		/**
+		 * Blocks whose finished output runs shortcodes, as the whole template did
+		 * up to 5.9.1: the Shortcode block (after its wpautop, so a shortcode's
+		 * HTML is not given p and br tags) and the UiChemy Composer block (its
+		 * dynamic values escape [ and ], see Uich_Twig).
+		 *
+		 * @param string|null $name Block name.
+		 * @return bool
+		 */
+		private static function runs_on_output( $name ) {
+			return 'core/shortcode' === $name || 'uichemy/composer' === $name;
+		}
+
+		/**
+		 * `render_block_data` while a block editor template renders: shortcodes
+		 * in a block's own markup (what the author wrote, never what a dynamic
+		 * block prints) run before the block renders.
+		 *
+		 * @param array $parsed Parsed block.
+		 * @return array
+		 */
+		public static function block_markup_shortcodes( $parsed ) {
+			if ( ! is_array( $parsed ) || empty( $parsed['innerContent'] ) || ! is_array( $parsed['innerContent'] ) || ! self::in_block_template() ) {
+				return $parsed;
+			}
+			$name = isset( $parsed['blockName'] ) ? $parsed['blockName'] : null;
+			if ( self::runs_on_output( $name ) ) {
+				return $parsed;
+			}
+			$changed = false;
+			foreach ( $parsed['innerContent'] as $i => $chunk ) {
+				if ( is_string( $chunk ) && false !== strpos( $chunk, '[' ) ) {
+					$parsed['innerContent'][ $i ] = do_shortcode( $chunk );
+					$changed                      = true;
+				}
+			}
+			if ( $changed && empty( $parsed['innerBlocks'] ) ) {
+				$parsed['innerHTML'] = implode( '', array_filter( $parsed['innerContent'], 'is_string' ) );
+			}
+			return $parsed;
+		}
+
+		/**
+		 * `render_block` while a block editor template renders: the Shortcode and
+		 * Composer blocks run shortcodes on their output (runs_on_output()).
+		 *
+		 * @param string $html  Rendered block.
+		 * @param array  $block Parsed block.
+		 * @return string
+		 */
+		public static function rendered_block_shortcodes( $html, $block ) {
+			$name = is_array( $block ) && isset( $block['blockName'] ) ? $block['blockName'] : null;
+			if ( ! self::runs_on_output( $name ) || ! is_string( $html ) || false === strpos( $html, '[' ) || ! self::in_block_template() ) {
+				return $html;
+			}
+			return do_shortcode( $html );
 		}
 
 		/**

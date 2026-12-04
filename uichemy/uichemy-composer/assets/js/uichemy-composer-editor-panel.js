@@ -463,7 +463,7 @@
 		const DIRECT_LAYER_CLIP_PREFIX = '__UICH_UC_LAYER__:';
 
 		function persistDirectHtmlFromDoc(doc) {
-			const nextHtml = doc.innerHTML;
+			const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 			UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 			markEditorDirty();
 			if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -552,7 +552,7 @@
 			}
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			if (!layerRoot) {
 				return false;
@@ -682,7 +682,7 @@
 				return false;
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			if (!layerRoot) {
 				return false;
@@ -768,7 +768,7 @@
 				return false;
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			if (!layerRoot) {
 				return false;
@@ -821,7 +821,7 @@
 				return false;
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			if (!layerRoot) {
 				return false;
@@ -901,7 +901,7 @@
 			const styleTag = document.createElement('style');
 			styleTag.textContent = rawCss || '';
 			const wrapper = document.createElement('div');
-			wrapper.innerHTML = rawHtml;
+			wrapper.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			sandbox.appendChild(styleTag);
 			sandbox.appendChild(wrapper);
 			document.body.appendChild(sandbox);
@@ -2412,7 +2412,7 @@
 				return null;
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -2479,7 +2479,7 @@
 					}
 				}
 			}
-			const nextHtml = ctx.doc.innerHTML;
+			const nextHtml = UichSHE.restoreTwigInTags(ctx.doc.innerHTML);
 			markRawHtmlChanged(nextHtml);
 			syncDirectInputsFromSelection();
 		}
@@ -2732,7 +2732,7 @@
 				return [];
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const out = [];
 			doc.querySelectorAll('[class]').forEach((el) => {
 				parseClassNameString(getDomElementClassString(el)).forEach((token) => {
@@ -2766,7 +2766,7 @@
 				return '';
 			}
 			const wrap = document.createElement('div');
-			wrap.innerHTML = rawHtml;
+			wrap.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			return Array.from(wrap.querySelectorAll('style'))
 				.map((styleEl) => String(styleEl.textContent || ''))
 				.filter(Boolean)
@@ -3488,7 +3488,7 @@
 				return { html: htmlText, changed: false };
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = htmlText;
+			doc.innerHTML = UichSHE.protectTwigInTags(htmlText);
 			const styleTags = Array.from(doc.querySelectorAll('style'));
 			if (!styleTags.length) {
 				return { html: htmlText, changed: false };
@@ -3499,7 +3499,7 @@
 				const nextCss = upsertLocalClassTypographyInCss(currentCss, classToken, styleUpdates, preferredSelector, mediaText);
 				if (nextCss !== currentCss) {
 					styleEl.textContent = nextCss;
-					return { html: doc.innerHTML, changed: true };
+					return { html: UichSHE.restoreTwigInTags(doc.innerHTML), changed: true };
 				}
 			}
 			return { html: htmlText, changed: false };
@@ -3627,7 +3627,7 @@
 				return { html: htmlText, changed: false };
 			}
 			const doc = document.createElement('div');
-			doc.innerHTML = htmlText;
+			doc.innerHTML = UichSHE.protectTwigInTags(htmlText);
 			const styleTags = Array.from(doc.querySelectorAll('style'));
 			if (!styleTags.length) {
 				return { html: htmlText, changed: false };
@@ -3642,7 +3642,7 @@
 					changed = true;
 				}
 			}
-			return changed ? { html: doc.innerHTML, changed: true } : { html: htmlText, changed: false };
+			return changed ? { html: UichSHE.restoreTwigInTags(doc.innerHTML), changed: true } : { html: htmlText, changed: false };
 		}
 
 		function deleteLocalClassDefinitions(classToken, preferredSelector) {
@@ -3964,7 +3964,7 @@
 			const rawHtml = UichSHE.activeWidgetSettings.get('raw_html') || '';
 			const rawCssCombined = getDirectEditorCombinedCss(rawHtml, UichSHE.activeWidgetSettings.get('raw_css') || '');
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const slotNodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, slotNodes);
@@ -4805,7 +4805,7 @@
 			if (typeof rawHtml !== 'string') return;
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -4842,7 +4842,7 @@
 					return;
 				}
 				node.replaceWith(nextSvg.cloneNode(true));
-				const nextHtml = doc.innerHTML;
+				const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 				UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 				markEditorDirty();
 				if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -4862,7 +4862,7 @@
 				} else {
 					node.removeAttribute('src');
 				}
-				const nextHtml = doc.innerHTML;
+				const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 				UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 				markEditorDirty();
 				if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -4890,7 +4890,7 @@
 				node.textContent = nextValue;
 			}
 
-			const nextHtml = doc.innerHTML;
+			const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 			markRawHtmlChanged(nextHtml);
 			if (slotKey) {
 				UichSHE.activeWidgetSettings.set(slotKey, nextValue);
@@ -4905,7 +4905,7 @@
 			if (typeof rawHtml !== 'string') return;
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -4962,7 +4962,7 @@
 			if (typeof rawHtml !== 'string') return;
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -5218,7 +5218,7 @@
 			const hasHtmlMutation = (shouldInlineTypography && (layoutUpdates.length || typographyUpdates.length))
 				|| (!shouldInlineTypography && forceInlineRemovalProps.length);
 			if (hasHtmlMutation) {
-				const nextHtml = doc.innerHTML;
+				const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 				UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 				markEditorDirty();
 				if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -5239,7 +5239,7 @@
 			if (typeof rawHtml !== 'string') return;
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -5256,7 +5256,7 @@
 				imageTarget.removeAttribute('src');
 			}
 
-			const nextHtml = doc.innerHTML;
+			const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 			UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 			if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
 				const input = UichSHE.activePanelView.$el.find('[data-setting="raw_html"]');
@@ -5367,7 +5367,7 @@
 			if (!nextUrl) return;
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -5396,7 +5396,7 @@
 				return;
 			}
 
-			const nextHtml = doc.innerHTML;
+			const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 			UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 			markEditorDirty();
 			if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -5435,7 +5435,7 @@
 				nextSvg.setAttribute('data-uc-svg-source', nextUrl);
 
 				const doc = document.createElement('div');
-				doc.innerHTML = rawHtml;
+				doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 				const nodes = UichSHE.extractTextNodes(doc);
 				const layerRoot = UichSHE.getLayerRoot(doc);
 				const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -5447,7 +5447,7 @@
 				}
 
 				node.replaceWith(nextSvg.cloneNode(true));
-				const nextHtml = doc.innerHTML;
+				const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 				UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 				markEditorDirty();
 				if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -5520,7 +5520,7 @@
 			}
 
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -5537,7 +5537,7 @@
 				return;
 			}
 
-			const nextHtml = doc.innerHTML;
+			const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 			UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 			markEditorDirty();
 			if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
@@ -5554,7 +5554,7 @@
 			const rawHtml = UichSHE.activeWidgetSettings.get('raw_html');
 			if (typeof rawHtml !== 'string') return false;
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const nodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -6696,7 +6696,7 @@
 				const rawHtml = UichSHE.activeWidgetSettings.get('raw_html');
 				if (typeof rawHtml !== 'string') return;
 				const doc = document.createElement('div');
-				doc.innerHTML = rawHtml;
+				doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 				const nodes = UichSHE.extractTextNodes(doc);
 				const layerRoot = UichSHE.getLayerRoot(doc);
 				const layerEntries = UichSHE.extractLayerEntries(layerRoot, nodes);
@@ -6730,7 +6730,7 @@
 						: [...layoutStyleProperties];
 					propsToReset.forEach((property) => typographyTarget.style.removeProperty(property));
 				}
-				const nextHtml = doc.innerHTML;
+				const nextHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 				UichSHE.activeWidgetSettings.set('raw_html', nextHtml);
 				if (UichSHE.activePanelView && UichSHE.activePanelView.$el) {
 					const input = UichSHE.activePanelView.$el.find('[data-setting="raw_html"]');
@@ -6939,7 +6939,7 @@
 			UichSHE.uiChemyComposerDebugLog('focusDirectLayerByPath:start', { layerPath });
 			const rawHtml = UichSHE.activeWidgetSettings.get('raw_html') || '';
 			const doc = document.createElement('div');
-			doc.innerHTML = rawHtml;
+			doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 			const slotNodes = UichSHE.extractTextNodes(doc);
 			const layerRoot = UichSHE.getLayerRoot(doc);
 			const layerEntries = UichSHE.extractLayerEntries(layerRoot, slotNodes);

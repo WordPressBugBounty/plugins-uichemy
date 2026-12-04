@@ -141,6 +141,9 @@ if ( ! class_exists( 'UiChemy_Cache_Engine', false ) ) {
 			'CookieConsent',
 			'cookielawinfo-',
 			'viewed_cookie_policy',
+			// UiChemy Multilingual's remembered language: read only by its scripts in the
+			// browser (the server's HTML never depends on it), so pages stay shareable.
+			'uich_l10n_lang',
 			// Bot protection and marketing tags that never change the page (gap analysis M1).
 			'__cf_bm',
 			'__cfruid',

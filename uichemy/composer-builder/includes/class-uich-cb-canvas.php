@@ -65,6 +65,8 @@ if ( ! class_exists( 'Uich_CB_Canvas' ) ) {
 		 */
 		public static function boot() {
 			add_action( 'template_redirect', array( __CLASS__, 'maybe_enqueue' ) );
+			// First thing in <head>, ahead of every script the page brings.
+			add_action( 'wp_head', array( __CLASS__, 'print_stay_guard' ), -1000 );
 			add_filter( 'body_class', array( __CLASS__, 'body_class' ) );
 			add_filter( 'show_admin_bar', array( __CLASS__, 'hide_admin_bar' ) );
 			add_filter( 'edit_post_link', array( __CLASS__, 'hide_edit_link' ) );
@@ -128,6 +130,56 @@ if ( ! class_exists( 'Uich_CB_Canvas' ) ) {
 		}
 
 		/**
+		 * Is this the canvas, for someone the builder lets edit this post?
+		 *
+		 * The same rule as the editor that frames it, so a canvas is never
+		 * served for a post the builder itself would refuse.
+		 *
+		 * @return bool
+		 */
+		private static function serves_bridge() {
+			if ( ! self::is_canvas() || ! is_singular() ) {
+				return false;
+			}
+
+			$post_id = get_queried_object_id();
+
+			return $post_id && Uich_CB_Policy::can_edit( $post_id );
+		}
+
+		/**
+		 * Keep the canvas on the page being edited.
+		 *
+		 * The page's own scripts run in the canvas, and one that moves the
+		 * window (a template that forwards every product to a store page with
+		 * `location.replace()`, say) took the frame to an address without
+		 * `uipb_canvas`: the admin bar came back and nothing could be picked.
+		 * Links and forms are already stopped by the bridge; this stops a
+		 * script. Every move to another document is cancelled unless it keeps
+		 * the canvas switch, which every reload and move the editor itself
+		 * makes does. A `#hash` change, Back / Forward and a download still go.
+		 * Navigation API browsers only; elsewhere this does nothing.
+		 *
+		 * @return void
+		 */
+		public static function print_stay_guard() {
+			if ( ! self::serves_bridge() ) {
+				return;
+			}
+
+			$js = '(function(){var n=window.navigation;if(!n||!n.addEventListener)return;'
+				. 'n.addEventListener("navigate",function(e){'
+				. 'if(!e.cancelable||e.hashChange||e.downloadRequest||e.navigationType==="traverse")return;'
+				. 'var u;try{u=new URL(e.destination.url)}catch(x){return}'
+				. 'if(u.origin===location.origin&&u.searchParams.get(' . wp_json_encode( self::QUERY_VAR ) . ')==="1")return;'
+				. 'e.preventDefault();'
+				. 'if(window.console)console.warn("UiChemy: a script on this page tried to open "+u.href+". The editor keeps the canvas on the page being edited.");'
+				. '});})();';
+
+			wp_print_inline_script_tag( $js, array( 'id' => self::HANDLE . '-stay' ) );
+		}
+
+		/**
 		 * Load the bridge, for an editor only.
 		 *
 		 * The capability check is the point: the canvas is the page itself, so
@@ -139,19 +191,11 @@ if ( ! class_exists( 'Uich_CB_Canvas' ) ) {
 		 * @return void
 		 */
 		public static function maybe_enqueue() {
-			if ( ! self::is_canvas() || ! is_singular() ) {
+			if ( ! self::serves_bridge() ) {
 				return;
 			}
 
-			$post_id = get_queried_object_id();
-
-			// The same rule as the editor that frames it, so a canvas is never
-			// served for a post the builder itself would refuse.
-			if ( ! $post_id || ! Uich_CB_Policy::can_edit( $post_id ) ) {
-				return;
-			}
-
-			$js    = UICH_CB_BUILD_PATH . 'canvas.js';
+			$js   = UICH_CB_BUILD_PATH . 'canvas.js';
 			$asset = UICH_CB_BUILD_PATH . 'canvas.asset.php';
 
 			if ( ! file_exists( $js ) ) {

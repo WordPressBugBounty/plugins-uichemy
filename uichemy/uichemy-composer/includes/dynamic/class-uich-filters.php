@@ -114,10 +114,17 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 		 * never carries a second marker into the page, where its NUL bytes cut
 		 * the HTML off (E-R2-01).
 		 *
+		 * A list or an object with no string form prints as nothing, as it does
+		 * without the filter (Uich_Twig::stringify_output()); casting it raised
+		 * "Array to string conversion" on every view (NEW-Q1-4).
+		 *
 		 * @param mixed $v Value.
 		 * @return string
 		 */
 		public static function strip_marks( $v ) {
+			if ( is_array( $v ) || ( is_object( $v ) && ! method_exists( $v, '__toString' ) ) ) {
+				return '';
+			}
 			return str_replace( self::RAW_PREFIX, '', (string) $v );
 		}
 

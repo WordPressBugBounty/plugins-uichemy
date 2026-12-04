@@ -230,21 +230,74 @@
 		return url;
 	}
 
+	/**
+	 * A loop page is a WordPress page, never a file: anything under /wp-content/
+	 * (uploads, plugin or theme files) is refused, so an uploaded .html file can
+	 * not be lifted into the page.
+	 */
+	function isPageUrl( url ) {
+		return !! url && ! /\/wp-content\//i.test( url.pathname );
+	}
+
+	var URL_ATTRS = [ 'href', 'src', 'action', 'formaction', 'xlink:href', 'data', 'poster', 'background' ];
+
+	/**
+	 * Strip what could run code from a fetched document before any of it is
+	 * imported: script, object, embed, base and iframe srcdoc elements, event handler attributes, and
+	 * javascript: / vbscript: / data:text URLs. A parsed <script> does not run
+	 * when imported, but an on* attribute does as soon as the node is in the page.
+	 */
+	function sanitizeDoc( doc ) {
+		var drop = doc.querySelectorAll( 'script, iframe[srcdoc], object, embed, base, meta[http-equiv]' );
+		for ( var d = 0; d < drop.length; d++ ) {
+			if ( drop[ d ].parentNode ) {
+				drop[ d ].parentNode.removeChild( drop[ d ] );
+			}
+		}
+		var all = doc.getElementsByTagName( '*' );
+		for ( var i = 0; i < all.length; i++ ) {
+			var el = all[ i ];
+			for ( var a = el.attributes.length - 1; a >= 0; a-- ) {
+				var name = el.attributes[ a ].name.toLowerCase();
+				var value = String( el.attributes[ a ].value || '' ).replace( /[\u0000- ]+/g, '' ).toLowerCase();
+				if ( name.indexOf( 'on' ) === 0 ) {
+					el.removeAttribute( el.attributes[ a ].name );
+				} else if ( URL_ATTRS.indexOf( name ) !== -1 && /^(javascript|vbscript|data:text\/html)/.test( value ) ) {
+					el.removeAttribute( el.attributes[ a ].name );
+				}
+			}
+		}
+		return doc;
+	}
+
 	function fetchDoc( href ) {
-		if ( ! sameOriginUrl( href ) ) {
+		var url = sameOriginUrl( href );
+		if ( ! url ) {
 			return Promise.reject( new Error( 'cross-origin' ) );
 		}
-		return fetch( href, { credentials: 'same-origin' } ).then( function ( r ) {
+		if ( ! isPageUrl( url ) ) {
+			return Promise.reject( new Error( 'not-a-page' ) );
+		}
+		return fetch( url.href, { credentials: 'same-origin' } ).then( function ( r ) {
 			if ( ! r.ok ) {
 				throw new Error( 'HTTP ' + r.status );
 			}
-			// A redirect may have left the site: never read markup from elsewhere.
-			if ( r.url && ! sameOriginUrl( r.url ) ) {
+			// A redirect may have left the site, or landed on a file: never read markup from there.
+			var landed = r.url ? sameOriginUrl( r.url ) : url;
+			if ( ! landed ) {
 				throw new Error( 'cross-origin' );
+			}
+			if ( ! isPageUrl( landed ) ) {
+				throw new Error( 'not-a-page' );
+			}
+			// Only an HTML page: a text, SVG or JSON response is never markup to lift.
+			var type = String( r.headers.get( 'content-type' ) || '' ).toLowerCase();
+			if ( type.indexOf( 'text/html' ) !== 0 ) {
+				throw new Error( 'not-html' );
 			}
 			return r.text();
 		} ).then( function ( html ) {
-			return new DOMParser().parseFromString( html, 'text/html' );
+			return sanitizeDoc( new DOMParser().parseFromString( html, 'text/html' ) );
 		} );
 	}
 
@@ -284,6 +337,14 @@
 
 		var href = link.getAttribute( 'href' );
 		var slotEl = link.closest( '.' + MORE_SLOT + ', .' + PAGE_SLOT );
+		// The Loop panel writes its own slot around {{ loop_pagination() }} /
+		// {{ loop_load_more() }}, and the control renders a slot of its own inside
+		// it. The loop's items sit next to the OUTERMOST slot, so that is the one
+		// to work from; with a single slot this changes nothing. Saved pages keep
+		// their markup as it is.
+		while ( slotEl && isSlot( slotEl.parentNode ) ) {
+			slotEl = slotEl.parentNode;
+		}
 		var parent = slotEl && slotEl.parentNode;
 		var w = widgetSelector( link );
 		// Anything unexpected: leave it as a plain link rather than half-handling it.

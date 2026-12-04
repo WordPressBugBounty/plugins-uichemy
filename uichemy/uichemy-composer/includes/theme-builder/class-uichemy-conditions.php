@@ -9,7 +9,8 @@
  *
  *  Rules (v2): a list of include/exclude rules. When a non-empty `rules` array
  *  is present it takes precedence; otherwise the legacy fields are used, so old
- *  saved templates (and the pre-rebuild UI) keep working unchanged.
+ *  saved templates (and the pre-rebuild UI) keep working unchanged. A list of
+ *  exclude rules only applies to the entire site minus those exclusions.
  *     array( 'rules' => array(
  *        array( 'match' => 'include'|'exclude', 'type' => 'entire' ),
  *        array( 'match' => ..., 'type' => 'post_type', 'value' => 'post' ),
@@ -75,13 +76,26 @@ if ( ! class_exists( 'UiChemy_Conditions' ) ) {
 		/**
 		 * Evaluate the rule list. An exclude rule that matches removes the whole
 		 * template (even site-wide); otherwise the highest-specificity matching
-		 * include rule wins.
+		 * include rule wins. A list with exclude rules only means "the entire
+		 * site minus the exclusions" (NEW-Q1-2, 2026-11-15): it matches like an
+		 * `entire` include wherever no exclusion applies. Before, such a list
+		 * matched nothing, so a template saved with only "Exclude: Legal" never
+		 * rendered.
 		 *
 		 * @param array $rules Sanitized rules.
 		 * @return array{match:bool,specificity:int}
 		 */
 		private static function evaluate_rules( array $rules ) {
-			$best = -1;
+			$best     = -1;
+			$includes = false;
+			foreach ( $rules as $rule ) {
+				if ( 'exclude' !== $rule['match'] ) {
+					$includes = true;
+				}
+			}
+			if ( ! $includes ) {
+				$best = self::SPEC_ENTIRE; // Exclude-only: the entire site minus the exclusions.
+			}
 			foreach ( $rules as $rule ) {
 				$spec = self::rule_specificity( $rule );
 				$hit  = self::rule_matches( $rule );
@@ -350,9 +364,11 @@ if ( ! class_exists( 'UiChemy_Conditions' ) ) {
 						// A French post carries the French term, the rule stores the
 						// default-language one: compare their language-neutral IDs.
 						$want  = self::norm_term( $term, $taxonomy );
-						$terms = wp_get_object_terms( self::object_id(), $taxonomy, array( 'fields' => 'ids' ) );
+						// The object term cache the main query primed (PERF-01: wp_get_object_terms() asked the
+						// database again on every singular view with the module on).
+						$terms = get_the_terms( self::object_id(), $taxonomy );
 						foreach ( is_array( $terms ) ? $terms : array() as $have ) {
-							if ( self::norm_term( (int) $have, $taxonomy ) === $want ) {
+							if ( self::norm_term( (int) $have->term_id, $taxonomy ) === $want ) {
 								return true;
 							}
 						}

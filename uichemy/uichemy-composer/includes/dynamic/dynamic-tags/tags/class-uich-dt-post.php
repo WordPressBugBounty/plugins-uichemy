@@ -81,7 +81,7 @@ if ( ! class_exists( 'Uich_DT_Post_Content' ) ) {
 			}
 
 			$content = get_post_field( 'post_content', $id );
-			return (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional WordPress core integration hook (the_content) so post content renders identically to the theme.
+			return class_exists( 'Uich_Dynamic' ) ? Uich_Dynamic::content_of( (int) $id, (string) $content ) : (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, so post content renders as the theme renders it; judged by this post's author (V-22).
 		}
 	}
 }

@@ -470,6 +470,108 @@ function uich_get_sibling_field_values( $fields, $group_key, $object_type, $obje
 }
 
 /**
+ * Whether any sub field of a repeater, at any depth, carries conditional logic.
+ *
+ * @param array $field Repeater field config.
+ * @return bool
+ */
+function uich_repeater_has_sub_conditions( $field ) {
+	if ( ! is_array( $field ) || empty( $field['fields'] ) || ! is_array( $field['fields'] ) ) {
+		return false;
+	}
+	foreach ( $field['fields'] as $sub ) {
+		if ( ! is_array( $sub ) ) {
+			continue;
+		}
+		if ( ! empty( $sub['conditional_logic_enabled'] ) && ! empty( $sub['conditional_logic'] ) ) {
+			return true;
+		}
+		if ( 'repeater' === ( $sub['type'] ?? '' ) && uich_repeater_has_sub_conditions( $sub ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Drop, row by row, the sub values whose own conditional logic does not pass, the way a top-level field
+ * whose rules do not pass reads as null. A rule is checked against the other sub fields of the same row,
+ * then against the fields around the repeater (a sub field name wins over a field outside the row).
+ *
+ * @param mixed $rows          Stored rows of the repeater.
+ * @param array $field         Repeater field config.
+ * @param array $outer_values  Values around the repeater, keyed by name, with `__types` (uich_get_sibling_field_values()).
+ * @return mixed Rows without the hidden sub values; anything that is not a list of rows is returned as is.
+ */
+function uich_repeater_hide_conditional_sub_values( $rows, $field, $outer_values ) {
+	if ( ! is_array( $rows ) || ! uich_repeater_has_sub_conditions( $field )
+		|| ! class_exists( 'Uich_Fields_Field_Groups_Location' )
+		|| ( function_exists( 'uich_fields_conditional_logic_allowed' ) && ! uich_fields_conditional_logic_allowed() )
+	) {
+		return $rows;
+	}
+	$outer_values = is_array( $outer_values ) ? $outer_values : array();
+	$outer_types  = isset( $outer_values['__types'] ) && is_array( $outer_values['__types'] ) ? $outer_values['__types'] : array();
+
+	$subs  = array();
+	$types = array();
+	foreach ( $field['fields'] as $sub ) {
+		if ( is_array( $sub ) && isset( $sub['name'] ) && is_scalar( $sub['name'] ) && '' !== (string) $sub['name'] ) {
+			$subs[ (string) $sub['name'] ]  = $sub;
+			$types[ (string) $sub['name'] ] = isset( $sub['type'] ) ? (string) $sub['type'] : '';
+		}
+	}
+
+	foreach ( $rows as $i => $row ) {
+		if ( ! is_array( $row ) ) {
+			continue;
+		}
+		$values = $outer_values;
+		foreach ( $subs as $name => $sub ) {
+			$values[ $name ] = array_key_exists( $name, $row ) ? $row[ $name ] : '';
+		}
+		$values['__types'] = array_merge( $outer_types, $types );
+
+		foreach ( $subs as $name => $sub ) {
+			if ( ! empty( $sub['conditional_logic_enabled'] ) && ! empty( $sub['conditional_logic'] )
+				&& ! Uich_Fields_Field_Groups_Location::match_field_conditional( $sub['conditional_logic'], $values )
+			) {
+				unset( $row[ $name ] );
+				continue;
+			}
+			if ( 'repeater' === ( $sub['type'] ?? '' ) && isset( $row[ $name ] ) && is_array( $row[ $name ] ) ) {
+				$row[ $name ] = uich_repeater_hide_conditional_sub_values( $row[ $name ], $sub, $values );
+			}
+		}
+		$rows[ $i ] = $row;
+	}
+	return $rows;
+}
+
+/**
+ * uich_repeater_hide_conditional_sub_values() for a resolved field, reading the values around the
+ * repeater only when one of its sub fields has rules.
+ *
+ * @param mixed      $value        Stored value.
+ * @param array      $field        Field config.
+ * @param array      $group_fields Top-level fields of the field's group.
+ * @param string     $group_key    Field group key.
+ * @param string     $object_type  post, user, term, option, comment.
+ * @param int|string $object_id    Object ID.
+ * @return mixed
+ */
+function uich_apply_repeater_sub_conditions( $value, $field, $group_fields, $group_key, $object_type, $object_id ) {
+	if ( ! is_array( $value ) || 'repeater' !== ( $field['type'] ?? '' ) || ! uich_repeater_has_sub_conditions( $field ) ) {
+		return $value;
+	}
+	if ( function_exists( 'uich_fields_conditional_logic_allowed' ) && ! uich_fields_conditional_logic_allowed() ) {
+		return $value;
+	}
+	$outer = uich_get_sibling_field_values( $group_fields, $group_key, $object_type, $object_id );
+	return uich_repeater_hide_conditional_sub_values( $value, $field, $outer );
+}
+
+/**
  * Whether a field config matches a template selector (name or field key).
  *
  * @param array  $field    Field config.
@@ -997,6 +1099,10 @@ function uich_get_stored_value( $meta_key, $object_type, $object_id, $default = 
 			}
 			return $resolve( get_comment_meta( (int) $object_id, $meta_key, true ), 'comment', $object_id );
 		default:
+			// Same as the other object types: no post means the default, where get_post_meta() would answer false.
+			if ( ! $object_id ) {
+				return $default;
+			}
 			return $resolve( get_post_meta( (int) $object_id, $meta_key, true ), 'post', $object_id );
 	}
 }
@@ -1198,6 +1304,7 @@ function uich_field_value( $selector, $object_id = false, $format = true ) {
 	if ( ! $exists && ! empty( $info['matched'] ) && isset( $field['default_value'] ) && '' !== $field['default_value'] ) {
 		$value = $field['default_value'];
 	}
+	$value = uich_apply_repeater_sub_conditions( $value, $field, isset( $info['group_fields'] ) ? $info['group_fields'] : array(), $group_key, $object_type, $object_id );
 	$value = apply_filters( 'uich/load_field', $value, $selector, $object_id );
 
 	if ( $format ) {
@@ -1436,6 +1543,7 @@ function uich_field_definition( $selector, $object_id = false, $format = true ) 
 	if ( ! $exists && ! empty( $info['matched'] ) && isset( $field['default_value'] ) && '' !== $field['default_value'] ) {
 		$value = $field['default_value'];
 	}
+	$value = uich_apply_repeater_sub_conditions( $value, $field, isset( $info['group_fields'] ) ? $info['group_fields'] : array(), $group_key, $object_type, $object_id );
 	if ( $format ) {
 		$value = uich_format_field_value( $value, $field );
 	}
@@ -1498,6 +1606,7 @@ function uich_field_definitions( $object_id = false, $format = true ) {
 			if ( ! $exists && isset( $field['default_value'] ) && '' !== $field['default_value'] ) {
 				$value = $field['default_value'];
 			}
+			$value = uich_apply_repeater_sub_conditions( $value, $field, $fields, $group_key, $obj['type'], $obj['id'] );
 			if ( $format ) {
 				$value = uich_format_field_value( $value, $field );
 			}

@@ -20,6 +20,80 @@ if ( ! class_exists( 'Uich_ND_Enqueue' ) ) {
 		const HANDLE_JS  = 'uich-nd-script';
 		const HANDLE_CSS = 'uich-nd-style';
 
+		/**
+		 * Handle of the small file that turns the JSON data blocks into window globals.
+		 */
+		const HANDLE_BOOT = 'uich-nd-boot-data';
+
+		/**
+		 * JSON data blocks to print, global name => data (localize_json()).
+		 *
+		 * @var array<string,mixed>
+		 */
+		private static $json = array();
+
+		/**
+		 * wp_localize_script() without inline JavaScript, so the dashboard boots under a
+		 * strict Content Security Policy (`script-src 'self'`, S2-NEW-2): the data is printed
+		 * as a `<script type="application/json">` block (data, never run), and an enqueued
+		 * file sets `window[ $name ]` from it before $handle runs. The values are the ones
+		 * wp_localize_script() would give (top-level scalars as decoded strings).
+		 *
+		 * @param string $handle Script handle that reads the global.
+		 * @param string $name   Global variable name.
+		 * @param array  $data   Data.
+		 * @return void
+		 */
+		public static function localize_json( $handle, $name, $data ) {
+			if ( ! preg_match( '/^[A-Za-z_$][A-Za-z0-9_$]*$/', (string) $name ) ) {
+				return;
+			}
+			if ( is_array( $data ) ) {
+				foreach ( $data as $key => $value ) {
+					if ( is_scalar( $value ) ) {
+						$data[ $key ] = html_entity_decode( (string) $value, ENT_QUOTES, 'UTF-8' );
+					}
+				}
+			}
+			self::$json[ (string) $name ] = $data;
+			if ( ! wp_script_is( self::HANDLE_BOOT, 'registered' ) ) {
+				$file = UICH_PATH . 'includes/new-dashboard/js/uich-boot-data.js';
+				wp_register_script( self::HANDLE_BOOT, UICH_URL . 'includes/new-dashboard/js/uich-boot-data.js', array(), file_exists( $file ) ? (string) filemtime( $file ) : UICH_VERSION, true );
+				add_action( 'admin_print_footer_scripts', array( __CLASS__, 'print_json' ), 1 );
+				add_action( 'wp_print_footer_scripts', array( __CLASS__, 'print_json' ), 1 );
+			}
+			$script = wp_scripts()->query( (string) $handle, 'registered' );
+			if ( $script && ! in_array( self::HANDLE_BOOT, (array) $script->deps, true ) ) {
+				$script->deps[] = self::HANDLE_BOOT;
+			}
+			if ( wp_script_is( (string) $handle, 'enqueued' ) ) {
+				wp_enqueue_script( self::HANDLE_BOOT );
+			}
+		}
+
+		/**
+		 * Print the JSON data blocks (footer, before the footer scripts), once each.
+		 *
+		 * @return void
+		 */
+		public static function print_json() {
+			foreach ( self::$json as $name => $data ) {
+				$json = wp_json_encode( $data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES );
+				if ( is_string( $json ) ) {
+					// Core prints the element (and adds a CSP nonce where a site's filter supplies one);
+					// < > & are hex-escaped, so the data cannot close it.
+					wp_print_inline_script_tag(
+						$json,
+						array(
+							'type'           => 'application/json',
+							'data-uich-boot' => $name,
+						)
+					);
+				}
+			}
+			self::$json = array();
+		}
+
 		public static function boot() {
 			add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ), 10, 1 );
 			add_action( 'enqueue_block_editor_assets', array( __CLASS__, 'enqueue_condition_launcher' ) );
@@ -64,6 +138,7 @@ if ( ! class_exists( 'Uich_ND_Enqueue' ) ) {
 
 			if ( file_exists( $css_path ) ) {
 				wp_enqueue_style( self::HANDLE_CSS, UICH_ND_BUILD_URL . 'index.css', array(), $ver_css, 'all' );
+				wp_style_add_data( self::HANDLE_CSS, 'rtl', 'replace' ); // The build ships index-rtl.css (right-to-left admin languages).
 			}
 
 			// Fonts: the dashboard renders in Zalando Sans, which ships bundled via
@@ -93,7 +168,7 @@ if ( ! class_exists( 'Uich_ND_Enqueue' ) ) {
 					isset( $asset['version'] ) ? (string) $asset['version'] : $ver_js,
 					true
 				);
-				wp_localize_script( self::HANDLE_JS, 'uich_nd_boot', self::boot_payload() );
+				self::localize_json( self::HANDLE_JS, 'uich_nd_boot', self::boot_payload() );
 				wp_set_script_translations( self::HANDLE_JS, 'uichemy' );
 				if ( function_exists( 'uichemy_add_chunk_translations' ) ) {
 					uichemy_add_chunk_translations( self::HANDLE_JS, 'uichemy' );
@@ -148,7 +223,7 @@ if ( ! class_exists( 'Uich_ND_Enqueue' ) ) {
 			if ( ! current_user_can( 'manage_options' ) && is_array( $data ) && array_key_exists( 'license', $data ) ) {
 				$data['license'] = null;
 			}
-			wp_localize_script(
+			self::localize_json(
 				self::HANDLE_JS,
 				'uichemyDashboard',
 				$data

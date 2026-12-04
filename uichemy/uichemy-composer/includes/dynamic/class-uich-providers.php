@@ -144,6 +144,34 @@ if ( ! class_exists( 'Uich_Provider' ) ) {
 		}
 
 		/**
+		 * Core meta that no template reads, trusted or not, about anyone: login sessions
+		 * (IP, browser, times), application passwords, roles and levels, admin screen
+		 * settings and the dashboard's events location (V-41).
+		 *
+		 * @param string $key Meta key.
+		 * @return bool
+		 */
+		public static function sensitive_meta( $key ) {
+			return (bool) preg_match( '/^(session_tokens|_application_passwords|community-events-location|default_password_nag)$|capabilities$|user_level$|user-settings(-time)?$/i', (string) $key );
+		}
+
+		/**
+		 * User meta an untrusted template may read about another user: the public profile.
+		 *
+		 * @return string[]
+		 */
+		public static function untrusted_user_meta() {
+			/**
+			 * Filter the user meta keys an untrusted template (one whose author lacks
+			 * unfiltered_html) may read about users other than the viewer. Sensitive core
+			 * keys (Uich_Provider::sensitive_meta()) stay closed whatever this returns.
+			 *
+			 * @param string[] $keys Meta keys. Default first_name, last_name, nickname, description.
+			 */
+			return (array) apply_filters( 'uich_dynamic_untrusted_user_meta', array( 'first_name', 'last_name', 'nickname', 'description' ) );
+		}
+
+		/**
 		 * Decide whether a meta key may be read in a template. Protected/hidden meta
 		 * (keys beginning with "_", e.g. _edit_lock, license keys, payment tokens) is
 		 * blocked for users who cannot edit content, preventing private-data exposure
@@ -154,7 +182,13 @@ if ( ! class_exists( 'Uich_Provider' ) ) {
 		 */
 		protected function meta_allowed( $key ) {
 			$key = (string) $key;
-			if ( '' === $key ) {
+			if ( '' === $key || self::sensitive_meta( $key ) ) {
+				return false;
+			}
+			// User meta in an untrusted template (an author's, or a preview by someone without
+			// unfiltered_html): public profile fields only, about anyone but the viewer (V-41).
+			if ( 'user' === $this->uich_kind() && class_exists( 'Uich_Dynamic' ) && Uich_Dynamic::is_untrusted()
+				&& (int) $this->uich_get( 'id' ) !== get_current_user_id() && ! in_array( $key, self::untrusted_user_meta(), true ) ) {
 				return false;
 			}
 			// Hidden meta is closed to an untrusted template whoever is viewing: when an admin

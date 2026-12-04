@@ -48,7 +48,11 @@ if ( ! class_exists( 'Uich_SEO_Admin' ) ) {
 				return;
 			}
 			wp_enqueue_media();
-			wp_localize_script( self::DASH_HANDLE, 'uichemySeo', self::config( 0, 'dashboard' ) );
+			if ( is_callable( array( 'Uich_ND_Enqueue', 'localize_json' ) ) ) {
+				Uich_ND_Enqueue::localize_json( self::DASH_HANDLE, 'uichemySeo', self::config( 0, 'dashboard' ) ); // No inline script (strict CSP, S2-NEW-2).
+			} else {
+				wp_localize_script( self::DASH_HANDLE, 'uichemySeo', self::config( 0, 'dashboard' ) );
+			}
 		}
 
 		/**

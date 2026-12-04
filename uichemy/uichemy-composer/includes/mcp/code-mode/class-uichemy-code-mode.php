@@ -1897,6 +1897,12 @@ if ( ! class_exists( 'UiChemy_Code_Mode' ) ) {
 			}
 			if ( ! empty( $run['dry_run'] ) ) {
 				$answer['dry_run'] = true;
+			} elseif ( ! empty( $run['writes'] ) && class_exists( 'Uich_L10n_Mcp' ) && method_exists( 'Uich_L10n_Mcp', 'after_edits' ) ) {
+				// Multilingual on: what the changes left waiting for translation, and when to translate it.
+				$note = Uich_L10n_Mcp::after_edits( (array) $run['writes'] );
+				if ( $note ) {
+					$answer['multilingual'] = $note;
+				}
 			}
 			if ( isset( $run['error'] ) ) {
 				$answer['error'] = $run['error'];

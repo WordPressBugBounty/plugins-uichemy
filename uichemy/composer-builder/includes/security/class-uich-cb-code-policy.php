@@ -148,6 +148,30 @@ if ( ! class_exists( 'Uich_CB_Code_Policy' ) ) {
 		}
 
 		/**
+		 * A stored document's content as a user without `unfiltered_html` could
+		 * have stored it: every field through its rule (filter()), changed or not.
+		 *
+		 * The render side of the policy. apply() keeps a field the saving user did
+		 * not change, so a trusted author's code survives an untrusted text edit in
+		 * storage; but once that edit is made the document no longer prints with the
+		 * trusted author's rights. Uich_CB_Render::page_cb_content() runs a document
+		 * through here whenever Uich_Dynamic::author_trusted() says no for it (its
+		 * author or its last editor lacks `unfiltered_html`), the same rule the
+		 * Composer block, the host adapters' sections and page code follow. A
+		 * trusted user's next save clears the mark, and the stored code prints again.
+		 *
+		 * @param array $content Content fields (Uich_CB_Content::CONTENT_FIELDS keys).
+		 * @return array Same keys.
+		 */
+		public static function as_untrusted( array $content ) {
+			foreach ( $content as $field => $value ) {
+				$content[ $field ] = self::filter( (string) $field, (string) $value );
+			}
+
+			return $content;
+		}
+
+		/**
 		 * Inline tags a text edit may add or remove (bold, a link, a line break).
 		 */
 		const INLINE_TAGS = array( 'A', 'ABBR', 'B', 'BR', 'CITE', 'CODE', 'EM', 'I', 'MARK', 'S', 'SMALL', 'STRONG', 'SUB', 'SUP', 'U' );
@@ -320,7 +344,9 @@ if ( ! class_exists( 'Uich_CB_Code_Policy' ) ) {
 
 			switch ( $rule ) {
 				case 'markup':
-					return wp_kses_post( $value );
+					// A <script> element goes with its body: kses alone would leave the
+					// code behind as visible text.
+					return wp_kses_post( (string) preg_replace( '@<script\b[^>]*>.*?</script\s*>@is', '', $value ) );
 				case 'css':
 					return self::clean_css( $value );
 				default:

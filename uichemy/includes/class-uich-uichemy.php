@@ -123,9 +123,10 @@ if ( ! class_exists( 'Uich_Uichemy' ) ) {
 		 * Plugin deactivation.
 		 *
 		 * @since 1.0.0
+		 * @param bool $network_wide Whether the plugin is deactivated for the whole network.
 		 * @return void
 		 */
-		public static function uich_deactivation() {
+		public static function uich_deactivation( $network_wide = false ) {
 			apply_filters( 'uich_manage_usermanager', 'delete_user' );
 
 			// Custom Fields post types/taxonomies stop existing with the plugin, so drop them and
@@ -139,6 +140,54 @@ if ( ! class_exists( 'Uich_Uichemy' ) ) {
 			if ( class_exists( '\UiChemy_Cache_Files' ) ) {
 				\UiChemy_Cache_Files::teardown();
 			}
+
+			// A network deactivation stops the jobs of every site, not only the main one (ZI-09).
+			if ( $network_wide && is_multisite() ) {
+				foreach ( get_sites(
+					array(
+						'fields' => 'ids',
+						'number' => 0,
+					)
+				) as $site_id ) {
+					switch_to_blog( (int) $site_id );
+					self::uich_stop_site_jobs();
+					restore_current_blog();
+				}
+				return;
+			}
+			self::uich_stop_site_jobs();
+		}
+
+		/**
+		 * Stop the plugin's queued jobs and events on the current site.
+		 *
+		 * @return void
+		 */
+		private static function uich_stop_site_jobs() {
+			// Stop the Multilingual cron and queued jobs (QA #43). Translation state lives in its tables,
+			// so the hourly sweep picks the pending work up again after the next activation.
+			$l10n_jobs = UICH_PATH . 'uichemy-composer/includes/l10n/core/uninstall-l10n.php';
+			if ( ! function_exists( 'uich_l10n_uninstall_jobs' ) && file_exists( $l10n_jobs ) ) {
+				require_once $l10n_jobs;
+			}
+			if ( function_exists( 'uich_l10n_uninstall_jobs' ) ) {
+				\uich_l10n_uninstall_jobs();
+			}
+
+			// Yoast's stored rows with a language address (/fr/...): nothing maps them back once
+			// UiChemy is off, so English pages would print a /fr/ canonical and og:url.
+			$l10n_seo = UICH_PATH . 'uichemy-composer/includes/l10n/compat/class-uich-l10n-compat-seo.php';
+			if ( ! class_exists( 'Uich_L10n_Compat_Seo', false ) && file_exists( $l10n_seo ) ) {
+				require_once $l10n_seo;
+			}
+			if ( class_exists( 'Uich_L10n_Compat_Seo', false ) ) {
+				\Uich_L10n_Compat_Seo::plugin_deactivated();
+			}
+
+			// One-off events the plugin queues for itself (QA recheck of #43): a pending Composer
+			// migration run and SEO rebuild chunks. Both are queued again when they are needed.
+			wp_unschedule_hook( 'uichemy_composer_migration_run' );
+			wp_unschedule_hook( 'uich_seo_rebuild' );
 		}
 
 		/**

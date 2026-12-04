@@ -87,6 +87,10 @@ if ( ! class_exists( 'Uich_Agent_Ready' ) ) {
 				require_once $dir . 'class-uich-agent-rest.php';
 				Uich_Agent_Rest::$limited = true;
 				Uich_Agent_Rest::init();
+				// MCP keeps the settings pair, so an agent can see the switch and turn it on.
+				require_once $dir . 'class-uich-agent-ability.php';
+				Uich_Agent_Ability::$limited = true;
+				Uich_Agent_Ability::init();
 				// A site that served llms.txt or Markdown pages from SEO before 5.9.0
 				// lost them: they now come from Agent Ready, which starts off.
 				if ( is_admin() ) {

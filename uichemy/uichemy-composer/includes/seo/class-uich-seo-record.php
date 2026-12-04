@@ -32,6 +32,17 @@ if ( ! class_exists( 'Uich_SEO_Record' ) ) {
 		const VERSION       = 4; // 2: derived section_ld; page head read with the author rules. 3: meta_automatic check. 4: share_image_missing check.
 		const REBUILD_EVENT = 'uich_seo_rebuild';
 
+		/**
+		 * Option (not autoloaded): post ids waiting for an async rebuild. One event
+		 * (REBUILD_EVENT, no args) works through it, so queueing a whole site is one
+		 * option write and one cron write (NEW-S3-4: one event per 25 posts rewrote the
+		 * autoloaded `cron` option about 200 times on a 5k-post site's first admin view).
+		 */
+		const QUEUE_OPTION = 'uichemy_seo_rebuild_queue';
+
+		/** Seconds one queue run spends before it hands the rest to the next run. */
+		const QUEUE_SECONDS = 20;
+
 		/** Rebuilt inline at shutdown; the rest go to the async queue. */
 		const SYNC_LIMIT = 10;
 
@@ -210,21 +221,56 @@ if ( ! class_exists( 'Uich_SEO_Record' ) ) {
 		 * @return void
 		 */
 		public static function queue( array $ids ) {
-			$ids = array_values( array_unique( array_map( 'absint', $ids ) ) );
-			foreach ( array_chunk( $ids, 25 ) as $i => $chunk ) {
-				wp_schedule_single_event( time() + 5 + $i, self::REBUILD_EVENT, array( $chunk ) );
+			$ids = array_values( array_filter( array_unique( array_map( 'absint', $ids ) ) ) );
+			if ( ! $ids ) {
+				return;
+			}
+			$list = get_option( self::QUEUE_OPTION, array() );
+			$list = is_array( $list ) ? array_map( 'absint', $list ) : array();
+			$all  = array_values( array_unique( array_merge( $list, $ids ) ) );
+			if ( $all !== $list ) {
+				update_option( self::QUEUE_OPTION, $all, false );
+			}
+			if ( ! wp_next_scheduled( self::REBUILD_EVENT ) ) {
+				wp_schedule_single_event( time() + 5, self::REBUILD_EVENT );
 			}
 		}
 
 		/**
-		 * Cron handler.
+		 * Cron handler: the queued ids for up to QUEUE_SECONDS, 25 at a time; what is left
+		 * waits for the next run (scheduled once). Events from before the queue option
+		 * carry their ids as the argument and are rebuilt as they are.
 		 *
-		 * @param int[] $ids Post ids.
+		 * @param int[]|null $ids Post ids (older events only).
 		 * @return void
 		 */
-		public static function run_queue( $ids ) {
-			foreach ( (array) $ids as $id ) {
-				self::rebuild( (int) $id );
+		public static function run_queue( $ids = null ) {
+			if ( is_array( $ids ) ) {
+				foreach ( $ids as $id ) {
+					self::rebuild( (int) $id );
+				}
+				return;
+			}
+			$start = microtime( true );
+			do {
+				$list = get_option( self::QUEUE_OPTION, array() );
+				$list = is_array( $list ) ? $list : array();
+				if ( ! $list ) {
+					break;
+				}
+				$chunk = array_splice( $list, 0, 25 );
+				update_option( self::QUEUE_OPTION, $list, false ); // Taken before they run.
+				foreach ( $chunk as $id ) {
+					self::rebuild( (int) $id );
+				}
+			} while ( microtime( true ) - $start < self::QUEUE_SECONDS );
+			$left = get_option( self::QUEUE_OPTION, array() );
+			if ( is_array( $left ) && $left ) {
+				if ( ! wp_next_scheduled( self::REBUILD_EVENT ) ) {
+					wp_schedule_single_event( time() + 5, self::REBUILD_EVENT );
+				}
+			} else {
+				delete_option( self::QUEUE_OPTION );
 			}
 		}
 

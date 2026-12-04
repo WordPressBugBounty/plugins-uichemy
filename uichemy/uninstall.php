@@ -58,6 +58,8 @@ if ( ! function_exists( 'uichemy_uninstall_fields_site' ) ) {
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$meta_table} WHERE meta_key LIKE %s OR meta_key LIKE %s", $gf, $bak ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core table names.
 		}
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->usermeta} WHERE meta_key LIKE %s OR meta_key LIKE %s", $user_gf, $user_bak ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// "Live-page editor stays open" per user (UiChemy_Composer_Enqueue::COMPOSE_META).
+		delete_metadata( 'user', 0, 'uich_compose_on', '', true );
 
 		// 3. The definition posts (post types, taxonomies, field groups) and their config meta.
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s", 'uich_content_types' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -93,16 +95,46 @@ if ( ! function_exists( 'uichemy_uninstall_fields_site' ) ) {
 		// 6. Scheduled work of the builder runtime that the composer cleanup does not unschedule.
 		wp_unschedule_hook( 'uichemy_composer_migration_run' );
 
-		// 7. This site's model files (wp-content/uichemy-fields/sites/{id}), then the shared parents once
-		// nothing else lives in them (other sites of a network keep theirs).
-		$model_root = untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) ) . '/uichemy-fields';
-		$site_dir   = $model_root . '/sites/' . max( 1, (int) get_current_blog_id() );
-		uichemy_uninstall_rmdir( $site_dir );
-		@rmdir( $model_root . '/sites' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Fails harmlessly while other sites remain.
-		if ( is_dir( $model_root ) && ! is_dir( $model_root . '/sites' ) ) {
-			$left = array_diff( (array) scandir( $model_root ), array( '.', '..', 'index.php', '.htaccess' ) );
-			if ( ! $left ) {
-				uichemy_uninstall_rmdir( $model_root );
+		// The one-time move into wp-content/uichemy (Uich_Storage) and the deletion of the old copies it kept.
+		wp_unschedule_hook( 'uichemy_storage_move' );
+		wp_unschedule_hook( 'uichemy_storage_cleanup' );
+
+		// 7. This site's model files (wp-content/uichemy/fields/sites/{id}, or the old
+		// wp-content/uichemy-fields on a site not moved yet), then the shared parents once nothing
+		// else lives in them (other sites of a network keep theirs).
+		$content = untrailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
+		foreach ( array( $content . '/uichemy/fields', $content . '/uichemy-fields' ) as $model_root ) {
+			$site_dir = $model_root . '/sites/' . max( 1, (int) get_current_blog_id() );
+			uichemy_uninstall_rmdir( $site_dir );
+			@rmdir( $model_root . '/sites' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Fails harmlessly while other sites remain.
+			if ( is_dir( $model_root ) && ! is_dir( $model_root . '/sites' ) ) {
+				$left = array_diff( (array) scandir( $model_root ), array( '.', '..', 'index.php', '.htaccess' ) );
+				if ( ! $left ) {
+					uichemy_uninstall_rmdir( $model_root );
+				}
+			}
+		}
+		// The move into wp-content/uichemy kept each old folder as <old>.old for 7 days and left a link
+		// at the old name: the copies go, and a link goes once what it points to is gone.
+		$uploads = wp_upload_dir( null, false );
+		$up_root = empty( $uploads['basedir'] ) ? '' : untrailingslashit( wp_normalize_path( $uploads['basedir'] ) );
+		foreach ( array( $content . '/uichemy-fields', $content . '/uichemy-composer', '' !== $up_root ? $up_root . '/uichemy-composer' : '', '' !== $up_root ? $up_root . '/uichemy-forms' : '' ) as $old_dir ) {
+			if ( '' === $old_dir ) {
+				continue;
+			}
+			if ( is_link( $old_dir ) && ! file_exists( $old_dir ) ) {
+				@unlink( $old_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions.unlink_unlink -- A link to a removed folder.
+			}
+			if ( is_dir( $old_dir . '.old' ) && ! is_link( $old_dir . '.old' ) ) {
+				uichemy_uninstall_rmdir( $old_dir . '.old' );
+			}
+		}
+		// The shared wp-content/uichemy and uploads/uichemy folders go once nothing else is in them
+		// (UiChemy Pro or another site of the network may still keep files there).
+		$uploads = wp_upload_dir( null, false );
+		foreach ( array( $content . '/uichemy', empty( $uploads['basedir'] ) ? '' : untrailingslashit( wp_normalize_path( $uploads['basedir'] ) ) . '/uichemy' ) as $shared ) {
+			if ( '' !== $shared && is_dir( $shared ) && ! array_diff( (array) scandir( $shared ), array( '.', '..', 'index.php' ) ) ) {
+				uichemy_uninstall_rmdir( $shared );
 			}
 		}
 	}

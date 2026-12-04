@@ -26,6 +26,160 @@
 	}
 
 
+	/**
+	 * Twig written inside a start tag (`<a href="{{ url }}"{% if current %} class="on"{% endif %}>`)
+	 * is not HTML: parsing raw_html with innerHTML turns `{% if current %}` into the
+	 * attributes `{%="" if="" current="" %}=""` and drops repeated words, so every
+	 * panel edit that re-serialises the markup broke the template (a language
+	 * switcher marked every language current). Before parsing, each such tag is
+	 * kept whole in a placeholder attribute; restoreTwigInTags() puts it back
+	 * verbatim. Twig in quoted attribute values and in text is left alone (the
+	 * parser keeps it). The server restores placeholders too, as a safety net.
+	 */
+	const TWIG_TAG_ATTR = 'data-uich-tw-';
+
+	function twigTokenEnd(html, j) {
+		const next = html.charAt(j + 1);
+		if (html.charAt(j) !== "{" || (next !== "%" && next !== "{")) {
+			return -1;
+		}
+		const end = html.indexOf(next === "%" ? "%}" : "}}", j + 2);
+		return end === -1 ? -1 : end + 2;
+	}
+
+	// +1 for a block opener ({% if %}, {% for %}...), -1 for {% end... %}, 0 otherwise.
+	function twigDepthStep(token) {
+		const m = /^\{%-?\s*(\w+)/.exec(token);
+		if (!m) {
+			return 0;
+		}
+		const word = m[1].toLowerCase();
+		if (word.indexOf("end") === 0) {
+			return -1;
+		}
+		return ["if", "for", "with", "block", "macro", "apply", "autoescape", "spaceless", "filter", "embed"].indexOf(word) !== -1 ? 1 : 0;
+	}
+
+	function protectTwigInTags(html) {
+		if (typeof html !== "string" || html.indexOf("{") === -1 || html.indexOf("<") === -1) {
+			return html;
+		}
+		const len = html.length;
+		let out = "";
+		let i = 0;
+		let n = 0;
+		while (i < len) {
+			const lt = html.indexOf("<", i);
+			if (lt === -1) {
+				out += html.slice(i);
+				break;
+			}
+			out += html.slice(i, lt);
+			if (!/[A-Za-z]/.test(html.charAt(lt + 1))) {
+				out += "<";
+				i = lt + 1;
+				continue;
+			}
+			let tag = "<";
+			let j = lt + 1;
+			let quote = "";
+			let closed = false;
+			while (j < len) {
+				const c = html.charAt(j);
+				if (quote) {
+					tag += c;
+					if (c === quote) {
+						quote = "";
+					}
+					j++;
+					continue;
+				}
+				if (c === "\"" || c === "'") {
+					quote = c;
+					tag += c;
+					j++;
+					continue;
+				}
+				const tokEnd = twigTokenEnd(html, j);
+				if (tokEnd !== -1) {
+					const lead = (tag.match(/\s*$/) || [""])[0];
+					const before = tag.slice(0, tag.length - lead.length);
+					// An unquoted value (`href={{ url }}`) or no tag name yet: keep as is.
+					if (/=$/.test(before) || tag === "<") {
+						tag += html.slice(j, tokEnd);
+						j = tokEnd;
+						continue;
+					}
+					// A block ({% if %} ... {% endif %}) is kept whole, attributes
+					// inside it included, so an {% else %} branch repeating an
+					// attribute is not dropped by the parser.
+					let regionEnd = tokEnd;
+					let depth = twigDepthStep(html.slice(j, tokEnd));
+					let k = tokEnd;
+					let q = "";
+					while (depth > 0 && k < len) {
+						const ch = html.charAt(k);
+						if (q) {
+							if (ch === q) {
+								q = "";
+							}
+							k++;
+							continue;
+						}
+						if (ch === "\"" || ch === "'") {
+							q = ch;
+							k++;
+							continue;
+						}
+						if (ch === ">") {
+							break;
+						}
+						const e = twigTokenEnd(html, k);
+						if (e !== -1) {
+							depth += twigDepthStep(html.slice(k, e));
+							k = e;
+							regionEnd = e;
+							continue;
+						}
+						k++;
+					}
+					if (depth > 0) {
+						// Unbalanced inside this tag: protect the single token only.
+						regionEnd = tokEnd;
+					}
+					tag = before + " " + TWIG_TAG_ATTR + (n++) + "=\"" + encodeURIComponent(lead + html.slice(j, regionEnd)) + "\"";
+					j = regionEnd;
+					continue;
+				}
+				tag += c;
+				j++;
+				if (c === ">") {
+					closed = true;
+					break;
+				}
+			}
+			out += tag;
+			i = j;
+			if (!closed) {
+				break;
+			}
+		}
+		return out;
+	}
+
+	function restoreTwigInTags(html) {
+		if (typeof html !== 'string' || html.indexOf(TWIG_TAG_ATTR) === -1) {
+			return html;
+		}
+		return html.replace(/\s?data-uich-tw-\d+="([^"]*)"/g, function (m, v) {
+			try {
+				return decodeURIComponent(v);
+			} catch (e) {
+				return m;
+			}
+		});
+	}
+
 	function normalizeSharedSiteCodeValue(value) {
 		return typeof value === 'string' ? value : '';
 	}
@@ -1963,7 +2117,7 @@
 		const html = String(rawHtml || '');
 		if (!html) return out;
 		const container = document.createElement('div');
-		container.innerHTML = html;
+		container.innerHTML = protectTwigInTags(html);
 		const els = container.querySelectorAll('*');
 		for (let i = 0; i < els.length; i++) {
 			const style = els[i].getAttribute ? els[i].getAttribute('style') : '';
@@ -1997,7 +2151,7 @@
 			return rules.map(cssSlot);
 		}
 		const container = document.createElement('div');
-		container.innerHTML = html;
+		container.innerHTML = protectTwigInTags(html);
 		const els = container.querySelectorAll('*');
 		const matchedTokens = new Set();
 		const usedTokens = new Set();
@@ -2064,7 +2218,7 @@
 	function applyInlineBgImage(rawHtml, elIndex, newUrl) {
 		const html = String(rawHtml || '');
 		const container = document.createElement('div');
-		container.innerHTML = html;
+		container.innerHTML = protectTwigInTags(html);
 		const els = container.querySelectorAll('*');
 		const el = els[elIndex];
 		if (!el) return html;
@@ -2084,7 +2238,7 @@
 		const nextStyle = nextWrapped.slice(2, nextWrapped.length - 1).trim();
 		if (nextStyle) el.setAttribute('style', nextStyle);
 		else el.removeAttribute('style');
-		return container.innerHTML;
+		return restoreTwigInTags(container.innerHTML);
 	}
 
 	// Decide where a bgslot_i image pick must be written back. Recomputes the
@@ -2317,6 +2471,8 @@
 		extractBgImageDecls,
 		rewriteBgImageUrl,
 		computeBgSlotWrite,
-		syncBgSlotSettingsFromCss
+		syncBgSlotSettingsFromCss,
+		protectTwigInTags,
+		restoreTwigInTags
 	});
 })(jQuery);

@@ -1,0 +1,40 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "uichemy/language-switcher",
+	"version": "1.0.0",
+	"title": "Language Switcher",
+	"category": "widgets",
+	"icon": "translation",
+	"description": "Links to this page in every language of UiChemy Multilingual.",
+	"keywords": [ "language", "translation", "multilingual", "switcher" ],
+	"textdomain": "uichemy",
+	"editorScript": "file:./index.js",
+	"supports": {
+		"html": false,
+		"customClassName": true,
+		"reusable": true
+	},
+	"attributes": {
+		"flags": {
+			"type": "string",
+			"enum": [ "", "yes", "no" ],
+			"default": ""
+		},
+		"names": {
+			"type": "string",
+			"enum": [ "", "native", "english", "code" ],
+			"default": ""
+		},
+		"layout": {
+			"type": "string",
+			"enum": [ "", "inline", "dropdown" ],
+			"default": ""
+		},
+		"hideCurrent": {
+			"type": "string",
+			"enum": [ "", "yes", "no" ],
+			"default": ""
+		}
+	}
+}

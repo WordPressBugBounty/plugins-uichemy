@@ -78,6 +78,8 @@ if ( ! function_exists( 'uich_features' ) ) {
 				// switch it is on only for a site already using it (see uich_feature_stored()).
 				'off_until_used' => true,
 			),
+			// Opt-in, OFF by default: Uich_L10n_Admin filters the option's default to "off".
+			'multilingual'  => array( 'label' => 'Multilingual', 'description' => 'Your site in more than one language. Off until you turn it on.', 'store' => array( 'option' => 'uich_l10n_settings', 'path' => array( 'enabled' ) ) ),
 			'agent_ready'   => array(
 				'label'       => 'Agent Ready',
 				'description' => 'Makes the site usable by AI agents: agent pages, llms.txt, discovery files and a site MCP that visitors\' agents can connect to. Turn off if you do not want AI agents to read or use the site this way.',

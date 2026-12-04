@@ -100,8 +100,8 @@ if ( ! trait_exists( 'Uich_DT_Context' ) ) {
 		 */
 		protected function uich_meta_allowed( $key ) {
 			$key = (string) $key;
-			if ( '' === $key ) {
-				return false;
+			if ( '' === $key || ( class_exists( 'Uich_Provider' ) && Uich_Provider::sensitive_meta( $key ) ) ) {
+				return false; // Sessions, application passwords, roles: never (V-41).
 			}
 			// UiChemy Custom Fields post/term values are public by design; user/comment rows stay protected (same rule as Uich_Provider::is_native_field_key()).
 			if ( '_' === $key[0] && ! current_user_can( 'edit_posts' ) && ! preg_match( '/^_uichemy_gf_(?!user_|comment_)[a-z0-9]/', $key ) ) {

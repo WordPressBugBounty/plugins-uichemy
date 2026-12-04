@@ -410,18 +410,41 @@ if ( ! class_exists( 'Uich_CB_Visibility' ) ) {
 			if ( is_wp_error( $response ) || ! $request instanceof WP_REST_Request ) {
 				return $response;
 			}
+			// The controller that answers, whatever case the route was sent in:
+			// REST routes match case-insensitively, so the route string alone
+			// cannot say which item is being read.
+			$controller = ( is_array( $handler ) && isset( $handler['callback'] ) && is_array( $handler['callback'] ) && isset( $handler['callback'][0] ) && is_object( $handler['callback'][0] ) )
+				? $handler['callback'][0]
+				: null;
+			$route      = strtolower( (string) $request->get_route() );
+			$item_id    = isset( $request['id'] ) && is_numeric( $request['id'] ) ? (int) $request['id'] : 0;
+
 			// A single comment is answered like its post.
-			if ( preg_match( '#^/wp/v2/comments/(\d+)(?:/|$)#', $request->get_route(), $c ) ) {
-				$comment = get_comment( (int) $c[1] );
+			$comment_id = 0;
+			if ( $controller instanceof WP_REST_Comments_Controller ) {
+				$comment_id = $item_id;
+			} elseif ( preg_match( '#^/wp/v2/comments/(\d+)(?:/|$)#', $route, $c ) ) {
+				$comment_id = (int) $c[1];
+			}
+			if ( $comment_id ) {
+				$comment = get_comment( $comment_id );
 				if ( $comment && self::is_hidden( (int) $comment->comment_post_ID ) ) {
 					return new WP_Error( 'rest_comment_invalid_id', __( 'Invalid comment ID.', 'uichemy' ), array( 'status' => 404 ) );
 				}
 				return $response;
 			}
-			if ( ! preg_match( '#^/wp/v2/[^/]+/(\d+)(?:/|$)#', $request->get_route(), $m ) ) {
+			if ( $controller instanceof WP_REST_Comments_Controller ) {
 				return $response;
 			}
-			if ( self::is_hidden( (int) $m[1] ) ) {
+
+			$post_id = 0;
+			if ( $controller instanceof WP_REST_Posts_Controller ) {
+				$post_id = $item_id;
+			}
+			if ( ! $post_id && preg_match( '#^/wp/v2/[^/]+/(\d+)(?:/|$)#', $route, $m ) ) {
+				$post_id = (int) $m[1];
+			}
+			if ( $post_id && self::is_hidden( $post_id ) ) {
 				return new WP_Error( 'rest_post_invalid_id', __( 'Invalid post ID.', 'uichemy' ), array( 'status' => 404 ) );
 			}
 			return $response;

@@ -757,7 +757,57 @@ if ( ! class_exists( 'Uich_SMTP' ) ) {
 				$ips = self::resolve_host( $host );
 			}
 			foreach ( (array) $ips as $ip ) {
-				if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+				if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) || self::ip_is_internal( $ip ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Whether an IP is in a range that is not a public mail server.
+		 *
+		 * PHP's private and reserved flags miss some of them (shared address space
+		 * 100.64.0.0/10, site-local fec0::/10), so the ranges are listed here. An
+		 * IPv6 address that carries an IPv4 one (IPv4-mapped, NAT64 64:ff9b::/96,
+		 * 6to4 2002::/16) is judged by that IPv4 address.
+		 *
+		 * @param string $ip IP address.
+		 * @return bool
+		 */
+		private static function ip_is_internal( $ip ) {
+			$bin = @inet_pton( (string) $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- not an IP is an answer here.
+			if ( false === $bin ) {
+				return true;
+			}
+			if ( 16 === strlen( $bin ) ) {
+				$embedded = '';
+				if ( 0 === strncmp( $bin, str_repeat( "\0", 10 ) . "\xff\xff", 12 ) || 0 === strncmp( $bin, "\x00\x64\xff\x9b" . str_repeat( "\0", 8 ), 12 ) ) {
+					$embedded = substr( $bin, 12, 4 );
+				} elseif ( "\x20\x02" === substr( $bin, 0, 2 ) ) {
+					$embedded = substr( $bin, 2, 4 );
+				}
+				if ( '' !== $embedded ) {
+					return self::ip_is_internal( inet_ntop( $embedded ) );
+				}
+			}
+			$ranges = 4 === strlen( $bin )
+				? array( '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24', '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4' )
+				: array( '::/127', '::/96', '64:ff9b:1::/48', '100::/64', '2001::/32', '2001:db8::/32', 'fc00::/7', 'fe80::/10', 'fec0::/10', 'ff00::/8' );
+			foreach ( $ranges as $range ) {
+				list( $net, $bits ) = explode( '/', $range );
+				$net   = inet_pton( $net );
+				$bits  = (int) $bits;
+				$bytes = intdiv( $bits, 8 );
+				if ( 0 !== strncmp( $bin, $net, $bytes ) ) {
+					continue;
+				}
+				$rest = $bits % 8;
+				if ( ! $rest ) {
+					return true;
+				}
+				$mask = ( 0xFF << ( 8 - $rest ) ) & 0xFF;
+				if ( ( ord( $bin[ $bytes ] ) & $mask ) === ( ord( $net[ $bytes ] ) & $mask ) ) {
 					return true;
 				}
 			}

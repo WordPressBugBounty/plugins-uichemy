@@ -1728,7 +1728,8 @@ button.uich-gf-link-open {
 
 /* Conditional logic: a field whose "Show this field if" rule is unmet. Hidden rather than
    disabled, because a disabled input is omitted from $_POST and would wipe the stored value. */
-.uich-gf-field-row.uich-gf-cond-hidden {
+.uich-gf-field-row.uich-gf-cond-hidden,
+[data-uich-sub-field].uich-gf-cond-hidden {
 	display: none !important;
 }
 

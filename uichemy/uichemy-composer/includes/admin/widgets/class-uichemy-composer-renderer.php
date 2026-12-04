@@ -253,7 +253,14 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 				self::maybe_enqueue_loop_runtime( $html );
 			}
 
-			return $html;
+			/**
+			 * Composer markup of a Gutenberg block or Bricks element, before it is printed.
+			 * (UiChemy's storage turns addresses of moved folders into their new ones here.)
+			 *
+			 * @param string $html      Markup.
+			 * @param bool   $is_editor Rendering inside a builder editor.
+			 */
+			return (string) apply_filters( 'uichemy/composer/html', $html, $is_editor );
 		}
 
 		/**
@@ -380,6 +387,38 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 		 */
 		public static function style_safe( $css ) {
 			return (string) preg_replace( '#</(style)#i', '<\/$1', (string) $css );
+		}
+
+		/**
+		 * A section's code in the language the page is shown in (UiChemy Multilingual's
+		 * `uichemy/l10n/section_js`: the words the code shows; nothing else changes).
+		 *
+		 * @param string $js        Code (entities decoded).
+		 * @param string $uid       Section uid ('' when unknown).
+		 * @param int    $object_id Document the section is stored in (page or template), when the
+		 *                          code prints before the section renders (head placement); 0 = unknown.
+		 * @return string
+		 */
+		public static function l10n_js( $js, $uid = '', $object_id = 0 ) {
+			if ( '' === trim( (string) $js ) || ! has_filter( 'uichemy/l10n/section_js' ) ) {
+				return (string) $js;
+			}
+			return (string) apply_filters( 'uichemy/l10n/section_js', (string) $js, (string) $uid, (int) $object_id );
+		}
+
+		/**
+		 * Markup holding a section's inline scripts, their words in the page's language
+		 * (`uichemy/l10n/section_script_html`).
+		 *
+		 * @param string $html Markup.
+		 * @param string $uid  Section uid ('' when unknown).
+		 * @return string
+		 */
+		public static function l10n_script_html( $html, $uid = '' ) {
+			if ( false === stripos( (string) $html, '<script' ) || ! has_filter( 'uichemy/l10n/section_script_html' ) ) {
+				return (string) $html;
+			}
+			return (string) apply_filters( 'uichemy/l10n/section_script_html', (string) $html, (string) $uid );
 		}
 
 		/**
@@ -640,7 +679,7 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 			// inside a Theme Builder template, string translation. No-op on single-language
 			// sites and for widgets that carry neither.
 			if ( class_exists( 'UiChemy_I18n_Strings' ) ) {
-				UiChemy_I18n_Strings::apply_translations( $dom, $settings );
+				UiChemy_I18n_Strings::apply_translations( $dom, $settings, (string) $uid );
 			}
 
 			$widget_scope_selector = $scope_selector;
@@ -690,6 +729,11 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 
 			// Restore the protected (verbatim / pre-scoped) <script>/<style> blocks.
 			if ( ! empty( $protected_code ) ) {
+				if ( ! $is_editor ) {
+					foreach ( $protected_code as $token => $block ) {
+						$protected_code[ $token ] = self::l10n_script_html( $block, (string) $uid );
+					}
+				}
 				$output = strtr( $output, $protected_code );
 			}
 
@@ -774,7 +818,7 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 					// same relative order 3rd-party "before" dependencies already use.
 					$out .= '<div class="uichemy-deferred-js" style="display:none" data-uichemy-js="' . esc_attr( self::compile_motion( self::decode_code_entities( (string) $settings['raw_js'] ) ) ) . '"></div>';
 				} else {
-					$out .= '<script>' . self::script_safe( self::compile_motion( self::decode_code_entities( (string) $settings['raw_js'] ) ) ) . '</script>';
+					$out .= '<script>' . self::script_safe( self::compile_motion( self::l10n_js( self::decode_code_entities( (string) $settings['raw_js'] ), (string) $uid ) ) ) . '</script>';
 				}
 			}
 
@@ -1009,6 +1053,36 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 				}
 				$kind      = $renderer->get_slot_kind( $node );
 				$out[ $i ] = in_array( $kind, array( 'text', 'anchor' ), true ) ? trim( (string) $node->textContent ) : null;
+			}
+			return $out;
+		}
+
+		/**
+		 * Image alt texts of raw_html by slot index (render() order), for builders with their own slot fields.
+		 *
+		 * @param string $raw_html Composer markup.
+		 * @return array<int,string> Slot index => alt (images only).
+		 */
+		public static function slot_alts( $raw_html ) {
+			$raw_html = (string) $raw_html;
+			if ( '' === trim( $raw_html ) ) {
+				return array();
+			}
+			$renderer                = new self();
+			$dom                     = new \DOMDocument();
+			$dom->preserveWhiteSpace = true;
+			libxml_use_internal_errors( true );
+			$dom->loadHTML( '<?xml encoding="utf-8" ?>' . $raw_html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD );
+			libxml_clear_errors();
+
+			$out = array();
+			foreach ( $renderer->get_text_nodes( $dom ) as $i => $node ) {
+				if ( $i >= 20 ) {
+					break;
+				}
+				if ( 'image' === $renderer->get_slot_kind( $node ) && $node instanceof \DOMElement ) {
+					$out[ $i ] = (string) $node->getAttribute( 'alt' );
+				}
 			}
 			return $out;
 		}
@@ -2195,6 +2269,27 @@ JS;
 		}
 
 		/**
+		 * `hreflang` and `lang` (and aria-current) of a language switcher item that UiChemy
+		 * Multilingual expanded into the menu, as WordPress menus get them through
+		 * `nav_menu_link_attributes`; '' for any other item.
+		 *
+		 * @param object $item Menu item.
+		 * @return string Attributes with a leading space, escaped.
+		 */
+		private static function switcher_link_attrs( $item ) {
+			if ( ! is_object( $item ) || empty( $item->uich_l10n_item ) || ! class_exists( 'Uich_L10n_Switcher' ) || ! method_exists( 'Uich_L10n_Switcher', 'menu_link_attributes' ) ) {
+				return '';
+			}
+			$out = '';
+			foreach ( (array) Uich_L10n_Switcher::menu_link_attributes( array(), $item ) as $name => $value ) {
+				if ( in_array( $name, array( 'hreflang', 'lang', 'aria-current' ), true ) && is_scalar( $value ) && '' !== (string) $value ) {
+					$out .= ' ' . $name . '="' . esc_attr( (string) $value ) . '"';
+				}
+			}
+			return $out;
+		}
+
+		/**
 		 * Build the final <nav> HTML for a nav-menu tag using parsed template config
 		 * and fetched menu items.
 		 *
@@ -2224,13 +2319,13 @@ JS;
 
 				// Use only user-defined classes — no auto-injected modifiers.
 				$li_attr = $item_class ? ' class="' . esc_attr( $item_class ) . '"' : '';
-				$link    = '<a href="' . esc_url( $item->url ) . '">' . esc_html( $item->title ) . '</a>';
+				$link    = '<a href="' . esc_url( $item->url ) . '"' . self::switcher_link_attrs( $item ) . '>' . esc_html( $item->title ) . '</a>';
 
 				$submenu_html = '';
 				if ( $has_children ) {
 					$sub_html = '';
 					foreach ( $sub_items as $sub ) {
-						$sub_link  = '<a href="' . esc_url( $sub->url ) . '">' . esc_html( $sub->title ) . '</a>';
+						$sub_link  = '<a href="' . esc_url( $sub->url ) . '"' . self::switcher_link_attrs( $sub ) . '>' . esc_html( $sub->title ) . '</a>';
 						$sub_class = $sub_item_class ? ' class="' . esc_attr( $sub_item_class ) . '"' : '';
 						$sub_html .= '<li' . $sub_class . '>' . $sub_link . '</li>';
 					}

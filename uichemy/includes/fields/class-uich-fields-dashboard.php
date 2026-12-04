@@ -47,6 +47,10 @@ if ( ! class_exists( 'Uich_Fields_Dashboard' ) ) {
 			if ( ! wp_script_is( self::HANDLE, 'registered' ) ) {
 				return;
 			}
+			if ( is_callable( array( 'Uich_ND_Enqueue', 'localize_json' ) ) ) {
+				Uich_ND_Enqueue::localize_json( self::HANDLE, 'uichFieldsConfig', self::config() ); // No inline script (strict CSP, S2-NEW-2).
+				return;
+			}
 			wp_localize_script( self::HANDLE, 'uichFieldsConfig', self::config() );
 		}
 
@@ -88,6 +92,8 @@ if ( ! class_exists( 'Uich_Fields_Dashboard' ) ) {
 				'postTypesList'  => self::post_types(),
 				'taxonomiesList' => self::taxonomies(),
 				'userRolesList'  => self::roles(),
+				// Multilingual's "Translate this type" switch: offered only when the module runs and the user may change its settings.
+				'l10n'           => class_exists( 'Uich_Fields_L10n_Switch' ) ? Uich_Fields_L10n_Switch::config() : array( 'available' => false ),
 				'imageSizes'     => self::image_sizes(),
 			);
 		}

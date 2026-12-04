@@ -171,6 +171,8 @@ if ( ! class_exists( 'UiChemy_Template_CPT' ) ) {
 			);
 
 			self::register_meta();
+			add_filter( 'wp_robots', array( __CLASS__, 'robots' ) );
+			add_filter( 'aioseo_sitemap_exclude_posts', array( __CLASS__, 'sitemap_exclude' ) );
 
 			// Templates render only where their own location, status and conditions
 			// put them. Their own URL, feed and core REST route are for the people
@@ -237,7 +239,7 @@ if ( ! class_exists( 'UiChemy_Template_CPT' ) ) {
 			}
 			$base      = ! empty( $object->rest_base ) && is_string( $object->rest_base ) ? $object->rest_base : self::POST_TYPE;
 			$namespace = ! empty( $object->rest_namespace ) && is_string( $object->rest_namespace ) ? $object->rest_namespace : 'wp/v2';
-			if ( ! preg_match( '#^/' . preg_quote( trim( $namespace, '/' ) . '/' . $base, '#' ) . '(?:/(\d+))?(?:/|$)#', $request->get_route(), $m ) ) {
+			if ( ! preg_match( '#^/' . preg_quote( trim( $namespace, '/' ) . '/' . $base, '#' ) . '(?:/(\d+))?(?:/|$)#i', (string) $request->get_route(), $m ) ) {
 				return $response;
 			}
 			$id = isset( $m[1] ) ? (int) $m[1] : 0;
@@ -249,6 +251,46 @@ if ( ! class_exists( 'UiChemy_Template_CPT' ) ) {
 				__( 'Sorry, you are not allowed to do that.', 'uichemy' ),
 				array( 'status' => rest_authorization_required_code() )
 			);
+		}
+
+		/**
+		 * `aioseo_sitemap_exclude_posts` (post IDs): templates are never in an SEO plugin's
+		 * sitemap (QA TB-44; All in One SEO listed them as a sitemap of their own).
+		 *
+		 * @param mixed $ids Post IDs.
+		 * @return mixed
+		 */
+		public static function sitemap_exclude( $ids ) {
+			if ( ! is_array( $ids ) ) {
+				return $ids;
+			}
+			$tpl = get_posts(
+				array(
+					'post_type'      => self::POST_TYPE,
+					'post_status'    => 'any',
+					'posts_per_page' => 1000,
+					'fields'         => 'ids',
+					'no_found_rows'  => true,
+				)
+			);
+			return array_values( array_unique( array_merge( $ids, array_map( 'intval', $tpl ) ) ) );
+		}
+
+		/**
+		 * `wp_robots`: a template opened at its query address (`?post_type=uichemy_template&p=ID`,
+		 * kept queryable for the editor preview) is never indexed (QA TB-44).
+		 *
+		 * @param array $robots Directives.
+		 * @return array
+		 */
+		public static function robots( $robots ) {
+			if ( is_singular( self::POST_TYPE ) ) {
+				$robots            = is_array( $robots ) ? $robots : array();
+				$robots['noindex'] = true;
+				$robots['follow']  = true;
+				unset( $robots['index'] );
+			}
+			return $robots;
 		}
 
 		/**

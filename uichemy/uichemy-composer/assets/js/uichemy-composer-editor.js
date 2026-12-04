@@ -811,7 +811,7 @@
 				const rawCss = widgetSettings.get('raw_css') || '';
 				const rawJs = widgetSettings.get('raw_js') || '';
 				const doc = document.createElement('div');
-				doc.innerHTML = rawHtml;
+				doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 				scopeStyleTagsInDoc(doc, widgetScopeSelector);
 				const nodes = UichSHE.extractTextNodes(doc);
 
@@ -825,7 +825,7 @@
 					UichSHE.applySlotSettingsToNode(nodes[i], widgetSettings, i);
 				}
 
-				let finalHtml = doc.innerHTML;
+				let finalHtml = UichSHE.restoreTwigInTags(doc.innerHTML);
 				const scopedRawCss = scopeCssToWidgetSelector(rawCss, widgetScopeSelector);
 				if (scopedRawCss) finalHtml += `<style>${scopedRawCss}</style>`;
 				// Harness-wrapped so repeated live-preview renders tear down the previous
@@ -1053,7 +1053,7 @@
 				}
 
 				const doc = document.createElement('div');
-				doc.innerHTML = rawHtml;
+				doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 
 				const nodes = UichSHE.extractTextNodes(doc);
 
@@ -1134,7 +1134,7 @@
 					if (typeof rawHtml !== 'string') return;
 
 					const doc = document.createElement('div');
-					doc.innerHTML = rawHtml;
+					doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 					const nodes = UichSHE.extractTextNodes(doc);
 					const node = nodes[i];
 					if (!node) return;
@@ -1144,7 +1144,7 @@
 
 					isSyncing = true;
 					UichSHE.applySlotSettingsToNode(node, widgetSettings, i);
-					widgetSettings.set('raw_html', doc.innerHTML);
+					widgetSettings.set('raw_html', UichSHE.restoreTwigInTags(doc.innerHTML));
 					isSyncing = false;
 					UichSHE.refreshUiChemyComposerLayersPanel();
 				}, 500);
@@ -1155,14 +1155,14 @@
 					if (typeof rawHtml !== 'string') return;
 
 					const doc = document.createElement('div');
-					doc.innerHTML = rawHtml;
+					doc.innerHTML = UichSHE.protectTwigInTags(rawHtml);
 					const nodes = UichSHE.extractTextNodes(doc);
 					const node = nodes[i];
 					if (!node) return;
 
 					isSyncing = true;
 					UichSHE.applySlotSettingsToNode(node, widgetSettings, i);
-					widgetSettings.set('raw_html', doc.innerHTML);
+					widgetSettings.set('raw_html', UichSHE.restoreTwigInTags(doc.innerHTML));
 					isSyncing = false;
 					UichSHE.refreshUiChemyComposerLayersPanel();
 				}, 500);

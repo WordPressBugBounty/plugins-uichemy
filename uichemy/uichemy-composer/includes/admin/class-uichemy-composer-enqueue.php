@@ -30,6 +30,32 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 		public static $frontend_editor_active = false;
 
 		/**
+		 * Query argument that opens the live-page editor (`?uich_compose=1`). Without
+		 * it an editor browsing the site gets the plain page, as a visitor does.
+		 *
+		 * @var string
+		 */
+		const COMPOSE_ARG = 'uich_compose';
+
+		/**
+		 * User meta: this user's choice for the live-page editor, '1' (open) or '0' (closed
+		 * with "Exit UiChemy editor"). Without it the editor is open (compose_default())
+		 * for a user who may use it. Saved only from a link that carries COMPOSE_NONCE.
+		 *
+		 * @var string
+		 */
+		const COMPOSE_META = 'uich_compose_on';
+
+		/**
+		 * Query argument with the nonce of the "Edit with / Exit" links (action COMPOSE_NONCE).
+		 * ?uich_compose=0/1 without it still opens or closes the editor for that one page
+		 * view, but never saves the choice (QA 14ynqxzfeq5: a GET without a nonce changed it).
+		 *
+		 * @var string
+		 */
+		const COMPOSE_NONCE = 'uich_compose_nonce';
+
+		/**
 		 * The one instance (created at the bottom of this file), so other hosts
 		 * can read the panel config through panel_access_cfg().
 		 *
@@ -72,6 +98,7 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 		 */
 		public function __construct() {
 			add_action( 'elementor/editor/after_enqueue_scripts', array( $this, 'enqueue_composer_editor_script' ) );
+			add_filter( 'elementor/document/config', array( $this, 'translation_id_document_config' ), 10, 2 );
 
 			add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_gutenberg_composer_editor_script' ) );
 			// Bricks' builder is a front-end template rather than a wp-admin screen,
@@ -102,6 +129,16 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 			add_action( 'wp_head', array( $this, 'print_editor_depollute' ), 101 );
 			add_action( 'wp_footer', array( $this, 'print_editor_depollute' ), 19 );
 			add_filter( 'body_class', array( $this, 'frontend_body_class' ) );
+			// The live-page editor is open for a user who may use it until "Exit UiChemy
+			// editor" in the admin bar (?uich_compose=0 with a nonce) closes it for that
+			// user; "Edit with UiChemy" opens it again (compose_requested()).
+			add_action( 'admin_bar_menu', array( $this, 'frontend_editor_toolbar' ), 85 );
+			// QA #21: the same entry on the Posts / Pages list rows.
+			if ( is_admin() ) {
+				add_filter( 'post_row_actions', array( $this, 'frontend_editor_row_action' ), 15, 2 );
+				add_filter( 'page_row_actions', array( $this, 'frontend_editor_row_action' ), 15, 2 );
+			}
+			add_action( 'template_redirect', array( $this, 'frontend_editor_nocache' ), 0 );
 
 			// GSAP: load the GSAP libraries inside the Elementor preview iframe so a
 			// section whose own JS animates previews while editing. Front-end pages
@@ -1003,7 +1040,93 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 			}
 		}
 
+		/**
+		 * Whether the live-page editor loads on this request: offered here
+		 * (frontend_editor_available()) and asked for (compose_requested()). Every
+		 * part of the front-end editor (guard scripts, body class, panel assets,
+		 * panel root, the widgets' layer stamps) goes through this one check.
+		 *
+		 * @return bool
+		 */
 		public function frontend_editor_allowed() {
+			// Availability first: compose_requested() saves the user's choice, so only
+			// a user who may use the editor gets the meta (not a Subscriber's ?uich_compose=1).
+			return $this->frontend_editor_available() && self::compose_requested();
+		}
+
+		/**
+		 * Whether the live-page editor was asked for: ?uich_compose=1 / 0 on this
+		 * request, else this user's saved choice, else open (compose_default()), so
+		 * plain links, bookmarks and old editor links open it for a user who may use
+		 * it (QA 14ynqxzfeq5). Only called once frontend_editor_available() said yes
+		 * (setting on, Role Manager, a single view).
+		 *
+		 * The choice is saved only from a link with a valid COMPOSE_NONCE (the admin
+		 * bar entry and the Posts / Pages row action, compose_url()); without one the
+		 * argument applies to this page view only.
+		 *
+		 * @return bool
+		 */
+		protected static function compose_requested() {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only shows or hides the editor on this view; saving is nonce-checked below.
+			$arg    = isset( $_GET[ self::COMPOSE_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::COMPOSE_ARG ] ) ) : '';
+			$user   = get_current_user_id();
+			$stored = $user ? (string) get_user_meta( $user, self::COMPOSE_META, true ) : '';
+			$kept   = '' === $stored ? self::compose_default() : '1' === $stored;
+			if ( '1' === $arg || '0' === $arg ) {
+				$on = '1' === $arg;
+				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked by wp_verify_nonce().
+				$nonce = isset( $_GET[ self::COMPOSE_NONCE ] ) ? (string) wp_unslash( $_GET[ self::COMPOSE_NONCE ] ) : '';
+				if ( $user && $on !== $kept && '' !== $nonce && wp_verify_nonce( $nonce, self::COMPOSE_NONCE ) ) {
+					update_user_meta( $user, self::COMPOSE_META, $on ? '1' : '0' );
+				}
+				return $on;
+			}
+			return $kept;
+		}
+
+		/**
+		 * Whether the live-page editor is open for a user who never chose (no saved
+		 * COMPOSE_META): open, as before the editor needed ?uich_compose=1. Who may
+		 * see it at all is decided by frontend_editor_available() first.
+		 *
+		 * @return bool
+		 */
+		protected static function compose_default() {
+			/**
+			 * Filters whether the live-page editor is open for a user who never opened or
+			 * exited it.
+			 *
+			 * @param bool $open Default true.
+			 */
+			return (bool) apply_filters( 'uichemy_compose_default', true );
+		}
+
+		/**
+		 * A link that opens (or, with $on false, closes) the live-page editor on $url and
+		 * saves that choice for the current user: COMPOSE_ARG plus COMPOSE_NONCE.
+		 *
+		 * @param string $url Page address.
+		 * @param bool   $on  Open (true) or close (false).
+		 * @return string
+		 */
+		public static function compose_url( $url, $on = true ) {
+			return add_query_arg(
+				array(
+					self::COMPOSE_ARG   => $on ? '1' : '0',
+					self::COMPOSE_NONCE => wp_create_nonce( self::COMPOSE_NONCE ),
+				),
+				$url
+			);
+		}
+
+		/**
+		 * Whether the live-page editor may be offered on this page to this user
+		 * (setting on, allowed role, a single view, not inside another editor).
+		 *
+		 * @return bool
+		 */
+		protected function frontend_editor_available() {
 			if ( is_admin() || wp_doing_ajax() ) {
 				return false;
 			}
@@ -1070,6 +1193,108 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 				return false;
 			}
 			return true;
+		}
+
+		/**
+		 * `admin_bar_menu` (85): "Edit with UiChemy" opens the live-page editor on
+		 * this page, "Exit UiChemy editor" closes it again.
+		 *
+		 * @param WP_Admin_Bar $bar Admin bar instance.
+		 * @return void
+		 */
+		public function frontend_editor_toolbar( $bar ) {
+			if ( ! $bar instanceof WP_Admin_Bar || ! $this->frontend_editor_available() ) {
+				return;
+			}
+			$url = self::current_url();
+			if ( '' === $url ) {
+				return;
+			}
+			$brand = function_exists( 'uich_brand_name' ) ? uich_brand_name() : 'UiChemy';
+			$on    = self::compose_requested();
+			$bar->add_node(
+				array(
+					'id'    => 'uichemy-compose',
+					'title' => $on
+						/* translators: %s: product name, e.g. "UiChemy". */
+						? esc_html( sprintf( __( 'Exit %s editor', 'uichemy' ), $brand ) )
+						/* translators: %s: product name, e.g. "UiChemy". */
+						: esc_html( sprintf( __( 'Edit with %s', 'uichemy' ), $brand ) ),
+					'href'  => self::compose_url( $url, ! $on ),
+				)
+			);
+		}
+
+		/**
+		 * `post_row_actions` / `page_row_actions` (QA #21): "Edit with UiChemy" on a
+		 * published, viewable post opens its live page in the editor. Same gates as
+		 * the admin bar entry: the front-end editor setting and the Role Manager.
+		 *
+		 * @param array   $actions Row actions.
+		 * @param WP_Post $post    Post.
+		 * @return array
+		 */
+		public function frontend_editor_row_action( $actions, $post ) {
+			if ( ! is_array( $actions ) || ! $post instanceof WP_Post || 'publish' !== $post->post_status
+				|| ! is_post_type_viewable( $post->post_type ) || ! current_user_can( 'edit_post', (int) $post->ID ) ) {
+				return $actions;
+			}
+			// A white-labelled site shows no product link; a page built in the builder keeps its
+			// own "Edit with" link (priority 10), so the row never shows two with one label.
+			if ( isset( $actions['uich_cb_edit'] ) || ( function_exists( 'uich_brand_hidden_from_current_user' ) && uich_brand_hidden_from_current_user() ) ) {
+				return $actions;
+			}
+			$settings = wp_parse_args( (array) get_option( 'uichemy_settings', array() ), array( 'enable_frontend_editor' => 1 ) );
+			if ( empty( $settings['enable_frontend_editor'] ) ) {
+				return $actions;
+			}
+			$can_edit = class_exists( 'UiChemy_Roles' ) ? UiChemy_Roles::can_edit() : current_user_can( 'edit_posts' );
+			$link     = get_permalink( $post );
+			if ( ! $can_edit || ! $link ) {
+				return $actions;
+			}
+			$brand = function_exists( 'uich_brand_name' ) ? uich_brand_name() : 'UiChemy';
+			$actions['uichemy-compose'] = sprintf(
+				'<a href="%1$s" aria-label="%2$s">%3$s</a>',
+				esc_url( self::compose_url( $link, true ) ),
+				/* translators: 1: post title, 2: product name, e.g. "UiChemy". */
+				esc_attr( sprintf( __( 'Edit “%1$s” with %2$s', 'uichemy' ), _draft_or_post_title( $post ), $brand ) ),
+				/* translators: %s: product name, e.g. "UiChemy". */
+				esc_html( sprintf( __( 'Edit with %s', 'uichemy' ), $brand ) )
+			);
+			return $actions;
+		}
+
+		/**
+		 * `template_redirect` (0): a page opened in the live-page editor is never
+		 * cached, so neither the editor nor its layer stamps reach a cached copy.
+		 *
+		 * @return void
+		 */
+		public function frontend_editor_nocache() {
+			if ( $this->frontend_editor_allowed() && ! headers_sent() ) {
+				nocache_headers();
+			}
+		}
+
+		/**
+		 * The address of the current front-end request, on the site's own origin.
+		 *
+		 * @return string Empty when it cannot be worked out.
+		 */
+		protected static function current_url() {
+			if ( empty( $_SERVER['REQUEST_URI'] ) ) {
+				return '';
+			}
+			$uri   = (string) wp_unslash( $_SERVER['REQUEST_URI'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Path and query re-encoded by esc_url_raw().
+			$path  = (string) wp_parse_url( $uri, PHP_URL_PATH );
+			$query = (string) wp_parse_url( $uri, PHP_URL_QUERY );
+			$parts = wp_parse_url( home_url() );
+			if ( '' === $path || '/' !== $path[0] || ! is_array( $parts ) || empty( $parts['host'] ) ) {
+				return '';
+			}
+			$origin = ( isset( $parts['scheme'] ) ? $parts['scheme'] : 'http' ) . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . (int) $parts['port'] : '' );
+			return esc_url_raw( $origin . $path . ( '' !== $query ? '?' . $query : '' ) );
 		}
 
 		/**
@@ -1251,6 +1476,43 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 		}
 
 		/**
+		 * Whether the live-page editor draws its UI in a shadow root (composer-shadow.js).
+		 * Off when an older UiChemy Pro is active: its chat looks the panel up in the
+		 * document and would lose it. Pro releases that know about the shadow root define
+		 * UICH_PRO_SHADOW_AWARE. Sites can turn it off with the `uichemy_composer_shadow_ui`
+		 * filter.
+		 *
+		 * @return bool
+		 */
+		public static function shadow_ui() {
+			return (bool) apply_filters(
+				'uichemy_composer_shadow_ui',
+				! defined( 'UICH_PRO_VERSION' ) || defined( 'UICH_PRO_SHADOW_AWARE' )
+			);
+		}
+
+		/**
+		 * `print_styles_array` (the live-page editor with the shadow-root UI): the page's
+		 * copy of composer.css (`uichemy-composer-composer-layer`, an @import into the
+		 * `uich-composer` cascade layer) prints first, so that layer is declared before
+		 * any of the theme's and is the page's lowest: every rule of the theme wins over
+		 * preflight, also Bricks' own `@layer bricks`. The <link> of composer.css stays
+		 * where it was: it never applies to the page (`media="not all"`), and the shadow
+		 * root adopts the stylesheets in document order, where the panel's own rules
+		 * rely on coming before it (same specificity, later wins).
+		 *
+		 * @param array $todo Style handles in print order.
+		 * @return array
+		 */
+		public static function composer_css_first( $todo ) {
+			$handle = 'uichemy-composer-composer-layer';
+			if ( ! is_array( $todo ) || ! in_array( $handle, $todo, true ) ) {
+				return $todo;
+			}
+			return array_merge( array( $handle ), array_values( array_diff( $todo, array( $handle ) ) ) );
+		}
+
+		/**
 		 * Enqueue the composer panel assets on the live page for editors.
 		 *
 		 * Reuses the same React build as the Elementor editor. Editing wiring
@@ -1326,40 +1588,109 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 			// React composer build (registers/enqueues handle 'uichemy-composer-composer'
 			// and localizes uichComposerCfg).
 			$this->enqueue_composer_react();
+			// The page's copy of it prints before the theme's (see composer_css_first()).
+			add_filter( 'print_styles_array', array( __CLASS__, 'composer_css_first' ) );
 
 			/*
 			 * composer.css is built for documents the composer owns; here it lands in
 			 * the VISITOR'S document, where its Tailwind preflight repaints the page
 			 * being edited. Measured on a real import (2026-08-24): every Elementor
-			 * container grew a 1.5px top+bottom border — preflight's
-			 * `*{border-style:solid}` turns any pre-existing invisible border-width
-			 * visible — and html's font-family/line-height were overwritten.
+			 * container grew a 1.5px top+bottom border (preflight's
+			 * `*{border-style:solid}` turns any invisible border-width visible) and
+			 * html's font-family/line-height were overwritten. Measured again
+			 * 2026-12-04 on a Bricks page: every heading the theme left at the
+			 * browser's bold drew at 400, and the theme's own `h4{font-size}` and
+			 * `img{vertical-align}` were gone: Bricks puts its rules in `@layer
+			 * bricks`, and an unlayered rule (preflight) beats any layered one.
 			 *
-			 * Counter exactly those, scoped off the composer island. :where() keeps
-			 * specificity at zero, so this only ever defeats the equally-zero
-			 * preflight rule — a real border set by the theme, Elementor or the page
-			 * itself always outranks it. Attached to the COMPOSER handle, not the
-			 * panel handle the body{overflow} patch above rides on: the panel
-			 * stylesheet prints BEFORE composer.css, where a zero-specificity
-			 * counter would lose the order tiebreak to preflight.
+			 * With the editor UI in a shadow root (composer-shadow.js, the default)
+			 * the page needs nothing of composer.css but its fonts and the few rules
+			 * drawn on the canvas. So, in the page:
+			 *   - the <link> WordPress prints is `media="not all"`: it never applies
+			 *     to the page, and composer-shadow.js still reads its rules for the
+			 *     shadow root (and turns it back on when the shadow UI is off in that
+			 *     browser);
+			 *   - the same file comes in through `@import … layer(uich-composer)`,
+			 *     printed before any theme stylesheet (composer_css_first()): the
+			 *     lowest layer of the page, so every rule of the theme or the page,
+			 *     layered or not, wins over preflight;
+			 *   - in that layer, after preflight, `revert` gives back the browser's
+			 *     default where the page had nothing else (a heading's bold, a
+			 *     list's bullets), as the page shows outside edit mode.
+			 * The counters on the composer handle below are then for the shadow root
+			 * only (it copies that inline style): `uich-html` / `uich-body` exist
+			 * only there.
+			 *
+			 * Without the shadow UI (an older Pro, or the filter) the panel lives in
+			 * the page and needs composer.css at full strength: the counters stay as
+			 * they were, on the page.
 			 */
+			$shadow = self::shadow_ui();
+			if ( $shadow ) {
+				$css_styles = wp_styles();
+				$css_obj    = isset( $css_styles->registered['uichemy-composer-composer'] ) ? $css_styles->registered['uichemy-composer-composer'] : null;
+				if ( $css_obj && $css_obj->src ) {
+					$css_src = (string) $css_obj->src;
+					if ( 'rtl' === $css_styles->text_direction && isset( $css_obj->extra['rtl'] ) && 'replace' === $css_obj->extra['rtl'] ) {
+						$css_src = (string) preg_replace( '/\.css$/', '-rtl.css', $css_src );
+					}
+					if ( $css_obj->ver ) {
+						$css_src = add_query_arg( 'ver', $css_obj->ver, $css_src );
+					}
+					$css_obj->args = 'not all';
+					$p             = ':where(:not(.uich-tw):not(.uich-tw *))';
+					wp_register_style( 'uichemy-composer-composer-layer', false, array(), UICHEMY_VERSION );
+					wp_enqueue_style( 'uichemy-composer-composer-layer' );
+					wp_add_inline_style(
+						'uichemy-composer-composer-layer',
+						'@import url("' . esc_url_raw( $css_src ) . '") layer(uich-composer);'
+						. '@layer uich-composer{'
+						// Same elements as preflight's rules (same specificity), after them.
+						. $p . ':is(html){font-family:revert;line-height:revert;-webkit-text-size-adjust:revert;tab-size:revert;}'
+						. $p . ':is(body){margin:revert;line-height:revert;}'
+						. $p . ',' . $p . '::before,' . $p . '::after{border-style:revert;border-width:revert;border-color:revert;}'
+						. $p . ':is(h1,h2,h3,h4,h5,h6){font-size:revert;font-weight:revert;}'
+						. $p . ':is(blockquote,dl,dd,h1,h2,h3,h4,h5,h6,hr,figure,p,pre){margin:revert;}'
+						. $p . ':is(ol,ul,menu){list-style:revert;margin:revert;padding:revert;}'
+						. $p . ':is(a){color:revert;text-decoration:revert;}'
+						. $p . ':is(img,svg,video,canvas,audio,iframe,embed,object){display:revert;vertical-align:revert;}'
+						. $p . ':is(img,video){max-width:revert;height:revert;}'
+						. $p . ':is(hr){height:revert;color:revert;border-top-width:revert;}'
+						. $p . ':is(table){text-indent:revert;border-color:revert;border-collapse:revert;}'
+						. $p . ':is(code,kbd,samp,pre){font-family:revert;font-size:revert;font-feature-settings:revert;font-variation-settings:revert;}'
+						. $p . ':is(button,input,optgroup,select,textarea){font-family:revert;font-feature-settings:revert;font-variation-settings:revert;font-size:revert;font-weight:revert;line-height:revert;letter-spacing:revert;color:revert;margin:revert;padding:revert;}'
+						. $p . ':is(button,[type=button],[type=reset],[type=submit]){-webkit-appearance:revert;appearance:revert;background-color:revert;background-image:revert;}'
+						. $p . ':is(input,textarea)::placeholder{opacity:revert;color:revert;}'
+						. $p . ':is(button,[role=button]){cursor:revert;}'
+						. $p . ':is(b,strong){font-weight:revert;}'
+						. $p . ':is(small){font-size:revert;}'
+						. $p . ':is(sub,sup){font-size:revert;line-height:revert;position:revert;vertical-align:revert;}'
+						. $p . ':is(fieldset){margin:revert;padding:revert;}'
+						. $p . ':is(legend){padding:revert;}'
+						. $p . ':is(textarea){resize:revert;}'
+						. '}'
+					);
+				} else {
+					$shadow = false; // No stylesheet to import: keep the page as it was.
+				}
+			}
+			// The counters as they were (see above): in the page without the shadow
+			// UI; in the shadow root only with it (uich-html / uich-body).
+			$doc_html = $shadow ? 'uich-html' : 'html';
+			$scope    = $shadow ? ':where(uich-body) :where(:not(.uich-tw):not(.uich-tw *))' : ':where(:not(.uich-tw):not(.uich-tw *))';
 			wp_add_inline_style(
 				'uichemy-composer-composer',
 				// Elements. Preflight's `*` is specificity 0; :where stays 0 and
 				// prints later, so it wins that tie and loses to everything real.
-				':where(:not(.uich-tw):not(.uich-tw *)){border-style:none;}'
+				$scope . '{border-style:none;}'
 				// Pseudo-elements. Preflight targets `::before, ::after` too, and a
-				// :where() over elements never matches pseudos — without these two
-				// the same invisible-border bug survives on ::before/::after
-				// (Elementor overlays live there). A pseudo raises specificity to
-				// 0-0-1 on BOTH sides, so later-wins still decides it our way,
-				// and any intended pseudo border (class-level, 0-1-1+) still wins.
-				. ':where(:not(.uich-tw):not(.uich-tw *))::before,'
-				. ':where(:not(.uich-tw):not(.uich-tw *))::after{border-style:none;}'
-				// html: preflight overwrote font-family/line-height (measured:
-				// Times -> ui-sans, 18.4px -> 24px). revert = back to the browser
-				// default the theme was designed against.
-				. 'html{font-family:revert;line-height:revert;-webkit-text-size-adjust:revert;tab-size:revert;}'
+				// :where() over elements never matches pseudos; a pseudo raises
+				// specificity to 0-0-1 on BOTH sides, so later-wins still decides it.
+				. $scope . '::before,'
+				. $scope . '::after{border-style:none;}'
+				// html: preflight overwrote font-family/line-height. revert = back to
+				// the browser default the theme was designed against.
+				. $doc_html . '{font-family:revert;line-height:revert;-webkit-text-size-adjust:revert;tab-size:revert;}'
 			);
 
 			// Visual dynamic-data picker (window.UichDD). The inspector's "Insert
@@ -1463,9 +1794,15 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 					$fe_gsap_timeline = false;
 				}
 
-				wp_localize_script(
-					'uichemy-frontend-bridge',
-					'uichUiChemyFrontend',
+				/**
+				 * Filters the live-page editor's config (uichUiChemyFrontend). Multilingual adds
+				 * `lang` and `langName` when the page is shown in a translation the user may edit.
+				 *
+				 * @param array $config  Config.
+				 * @param int   $post_id Post the editor opened on.
+				 */
+				$fe_config = apply_filters(
+					'uichemy/frontend_editor_config',
 					array(
 						'postId'       => $fe_post_id,
 						'restUrl'      => rest_url( 'uichemy/v1/' ),
@@ -1473,8 +1810,10 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 						'builder'      => $fe_builder,
 						'saveMode'     => $fe_save_mode,
 						'gsapTimeline' => $fe_gsap_timeline,
-					)
+					),
+					(int) $fe_post_id
 				);
+				wp_localize_script( 'uichemy-frontend-bridge', 'uichUiChemyFrontend', is_array( $fe_config ) ? $fe_config : array() );
 			}
 		}
 
@@ -1813,10 +2152,7 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 					 * shadow root define UICH_PRO_SHADOW_AWARE. Sites can turn it off
 					 * with the `uichemy_composer_shadow_ui` filter.
 					 */
-					'shadowUi'         => (bool) apply_filters(
-						'uichemy_composer_shadow_ui',
-						! defined( 'UICH_PRO_VERSION' ) || defined( 'UICH_PRO_SHADOW_AWARE' )
-					),
+					'shadowUi'         => self::shadow_ui(),
 					'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
 					'ajaxNonce'        => class_exists( '\UiChemy_Composer_Manager' )
 						? wp_create_nonce( \UiChemy_Composer_Manager::EDITOR_AJAX_NONCE_ACTION )
@@ -1833,8 +2169,49 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 					'atomicWidthClass' => ( class_exists( 'UiChemy_Atomic_Globals' ) && class_exists( '\Elementor\Plugin' ) )
 						? \UiChemy_Atomic_Globals::get_elementor_width_class()
 						: null,
-				)
+				) + $this->translation_id_config()
 			);
+		}
+
+		/**
+		 * Translation ID display in the Attributes panel: `l10n` in uichComposerCfg,
+		 * only while the translation-key flag is on for the post being edited (so the
+		 * page is byte-identical while it is off). Nested, because wp_localize_script
+		 * turns top-level booleans into strings. `post` names the post the answer is
+		 * for; the panel ignores it while editing any other post.
+		 *
+		 * @return array
+		 */
+		private function translation_id_config() {
+			$post_id = $this->current_editor_post_id();
+			if ( ! class_exists( 'Uich_L10n' ) || ! $post_id || ! Uich_L10n::enabled( $post_id ) ) {
+				return array();
+			}
+
+			return array(
+				'l10n' => array(
+					'keys' => true,
+					'post' => (int) $post_id,
+				),
+			);
+		}
+
+		/**
+		 * `elementor/document/config`: the Translation ID display flag for each
+		 * Elementor document, so it follows the editor when it switches documents
+		 * (a page, then its header template). Added only while it is on.
+		 *
+		 * @param array $config  Additional document config.
+		 * @param int   $post_id Document main post ID.
+		 * @return array
+		 */
+		public function translation_id_document_config( $config, $post_id = 0 ) {
+			if ( ! is_array( $config ) || ! class_exists( 'Uich_L10n' ) || ! Uich_L10n::enabled( (int) $post_id ) ) {
+				return $config;
+			}
+			$config['uich_l10n_keys'] = true;
+
+			return $config;
 		}
 	}
 

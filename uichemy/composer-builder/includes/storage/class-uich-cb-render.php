@@ -396,8 +396,9 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 		 * act of previewing pushed the changes to every visitor. Publishing is
 		 * the only thing that should do that.
 		 *
-		 * One method for the page body and its head / body-end code, so a
-		 * preview never shows new markup with old head code.
+		 * One method for the page body, its CSS and its head / body-end code, so
+		 * a preview never shows new markup with old head code, and so every
+		 * printer gets the same trust decision (trusted_content()).
 		 *
 		 * @param int $post_id Post ID.
 		 * @return array Normalised document.
@@ -410,11 +411,36 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 
 				if ( null !== $preview ) {
 					self::$autosave_shown[ $post_id ] = true;
-					return Uich_CB_Content::normalize( $preview );
+					return self::trusted_content( $post_id, Uich_CB_Content::normalize( $preview ) );
 				}
 			}
 
-			return Uich_CB_Content::get_cb_content( $post_id );
+			return self::trusted_content( $post_id, Uich_CB_Content::get_cb_content( $post_id ) );
+		}
+
+		/**
+		 * A document as it may print: as stored when its author and its last
+		 * editor hold `unfiltered_html`, otherwise as an untrusted author could
+		 * have stored it (Uich_CB_Code_Policy::as_untrusted(): no JS, markup and
+		 * head / body-end code through kses, CSS that can only style).
+		 *
+		 * The trust rule is Uich_Dynamic::author_trusted(), the one every
+		 * code-printing path uses (Composer block, the host adapters' sections,
+		 * page code). Without it the code policy only filtered what the
+		 * untrusted user CHANGED, so a site admin's text edit left a super
+		 * admin's script printing on a page the site admin now controls.
+		 *
+		 * @param int   $post_id  Document (page or template) ID.
+		 * @param array $document Normalised document.
+		 * @return array
+		 */
+		private static function trusted_content( $post_id, array $document ) {
+			$trusted = class_exists( 'Uich_Dynamic' ) && Uich_Dynamic::author_trusted( (int) $post_id );
+			if ( ! $trusted && isset( $document['content'] ) && is_array( $document['content'] ) ) {
+				$document['content'] = Uich_CB_Code_Policy::as_untrusted( $document['content'] );
+			}
+
+			return $document;
 		}
 
 		/* ─────────────────────────────────────────────────────────────────
@@ -619,9 +645,10 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 		/**
 		 * Print one of the end-of-element code fields, for every source.
 		 *
-		 * Printed as stored. It was filtered on the way IN, for the user who
-		 * saved it (Uich_CB_Code_Policy): code from someone allowed to author
-		 * it is theirs to run, and nobody else's reaches storage unfiltered.
+		 * Printed as stored when the document is trusted. It was filtered on
+		 * the way IN, for the user who saved it (Uich_CB_Code_Policy), and on
+		 * the way out page_cb_content() filters it again for a document whose
+		 * author or last editor lacks `unfiltered_html`.
 		 *
 		 * @param string $field Content field.
 		 * @return void
@@ -661,7 +688,7 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 					}
 				}
 
-				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Policy-checked at storage; see the docblock.
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Policy-checked at storage and, for an untrusted document, in page_cb_content(); see the docblock.
 				echo "\n" . $code . "\n";
 			}
 		}
@@ -1188,7 +1215,7 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 				wp_enqueue_script( 'uichemy-three', UICHEMY_BUILD_URL . 'three.js', array(), ( $path && file_exists( $path ) ) ? filemtime( $path ) : $ver, true );
 			}
 
-			$code = UiChemy_Composer_Renderer::script_safe( self::compile_sections( UiChemy_Composer_Renderer::decode_code_entities( $js ) ) );
+			$code = UiChemy_Composer_Renderer::script_safe( self::compile_sections( UiChemy_Composer_Renderer::l10n_js( UiChemy_Composer_Renderer::decode_code_entities( $js ) ) ) );
 
 			self::$footer_scripts[ md5( $code ) ] = $code;
 

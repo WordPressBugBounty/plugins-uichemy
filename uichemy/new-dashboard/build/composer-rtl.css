@@ -186,7 +186,7 @@
 
   --uc-text-strong: #0A0A0A;
   --uc-text:        #171717;
-  --uc-text-muted:  #737373;
+  --uc-text-muted:  #666666; /* 5.7:1 on white, AA for small text. */
   --uc-text-subtle: #A3A3A3;
 
   /* high-contrast inverse fill (B&W primary): dark on light content */
@@ -23601,6 +23601,26 @@ a.ZShdqkg6btw_9kcxTgYx:focus { box-shadow: none; }
   padding: var(--uc-space-4);
   animation: q2klsmdheEHvyti7wZU2 var(--uc-dur-enter) var(--uc-ease-emphasized);
 }
+/* A dialog taller than the screen scrolls. The default scrollbar sat 4px from the white card and
+   squared off the dialog's rounded corner. Here the track is transparent and the thumb is a slim
+   rounded pill inset from the edge: about 9px of clear tray between card and thumb, corners stay
+   round. Blink and WebKit style it; Firefox gets its thin scrollbar. */
+@supports (-moz-appearance: none) {
+  .j_Fq8xzwnV0fZ3X6whIJ { scrollbar-width: thin; scrollbar-color: var(--uc-border-strong) transparent; }
+}
+@supports not (-moz-appearance: none) {
+  .j_Fq8xzwnV0fZ3X6whIJ::-webkit-scrollbar { width: 16px; height: 16px; }
+  .j_Fq8xzwnV0fZ3X6whIJ::-webkit-scrollbar-track { background: transparent; }
+  .j_Fq8xzwnV0fZ3X6whIJ::-webkit-scrollbar-corner { background: transparent; }
+  .j_Fq8xzwnV0fZ3X6whIJ::-webkit-scrollbar-thumb {
+    background-color: var(--uc-border-strong);
+    background-clip: content-box;
+    border: 5px solid transparent;
+    border-radius: 999px;
+    min-height: 44px;
+  }
+  .j_Fq8xzwnV0fZ3X6whIJ::-webkit-scrollbar-thumb:hover { background-color: var(--uc-text-muted); }
+}
 /* white content card inside the tray, same radius as the dialog + full border */
 .RV4l4TibrDbhnzu86BM5 {
   display: flex;
@@ -25847,6 +25867,8 @@ button.YrBwlMYp6KZPkbSefsXF:focus-visible {
 
 /* ── Trigger (layered on Select's .trigger) ── */
 .TMt7KQ8qabQdlCprI12S { width: 100%; min-width: 0; text-align: right; }
+.TMt7KQ8qabQdlCprI12S > svg:last-child { transition: transform var(--uc-dur-enter, .15s); }
+.TMt7KQ8qabQdlCprI12S[data-state="open"] > svg:last-child { transform: rotate(-180deg); }
 .ZEtsbpSX6cU_Ed7QNcJN { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Menu surface (layered on Select's .content) ── */
@@ -25864,10 +25886,14 @@ button.YrBwlMYp6KZPkbSefsXF:focus-visible {
   min-height: 0;
   max-height: min(360px, var(--radix-popover-content-available-height, 360px));
 }
+.EQh1Zsx8SYfcUIJngYxf > .cd6b2KsxpSMWPJK50oS0 { flex: none; }
 .tQgk3IM_QGgqoNAzLwr4 {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  /* Rows end before the scrollbar, not against it (their hover chips were flush with it). */
+  padding-inline-end: var(--uc-space-8, 8px);
   scrollbar-width: thin;
   scrollbar-color: var(--uc-border-strong) transparent;
 }
@@ -26450,7 +26476,7 @@ button.YrBwlMYp6KZPkbSefsXF:focus-visible {
   box-shadow: var(--uc-shadow-4);
   animation: RA3UcdBqw0Cjt5T3t6bn var(--uc-dur-enter, 160ms) var(--uc-ease-emphasized, ease-out);
 }
-.WJ7TcAtHR_496M3GymXZ { margin: 0; padding: 0; list-style: none; max-height: min(232px, calc(var(--radix-popover-content-available-height, 232px) - 48px)); overflow-y: auto; }
+.WJ7TcAtHR_496M3GymXZ { margin: 0; padding: 0 0 0 var(--uc-space-8, 8px); list-style: none; max-height: min(232px, calc(var(--radix-popover-content-available-height, 232px) - 48px)); overflow-y: auto; }
 .SaOAfKfYWlyEJr4KFwI9 {
   display: flex;
   align-items: center;

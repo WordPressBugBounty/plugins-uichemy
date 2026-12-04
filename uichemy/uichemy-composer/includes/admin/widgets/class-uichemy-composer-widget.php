@@ -3238,6 +3238,15 @@ JS;
 		 * @return bool
 		 */
 		protected function content_allows_raw_code( $is_editor = false ) {
+			// Author and last editor of the document being rendered (a template is
+			// judged by the template, post content inside one by both), with the
+			// current user deciding when there is no post: the one rule every
+			// Composer code path uses (Uich_Dynamic::author_trusted()), in the
+			// editor and on the front end alike.
+			if ( class_exists( 'Uich_Dynamic' ) ) {
+				return Uich_Dynamic::author_trusted();
+			}
+
 			$post_id = get_the_ID();
 
 			// In the editor (including its AJAX re-render, where there may be no
@@ -3250,11 +3259,6 @@ JS;
 				// No post context (e.g. a template preview): fall back to the
 				// current user, so only privileged sessions ever see raw code.
 				return current_user_can( 'unfiltered_html' );
-			}
-
-			// Author and last editor (Uich_Dynamic::author_trusted()).
-			if ( class_exists( 'Uich_Dynamic' ) ) {
-				return Uich_Dynamic::author_trusted( $post_id );
 			}
 
 			$author_id = (int) get_post_field( 'post_author', $post_id );
@@ -3496,7 +3500,7 @@ JS;
 			// inside a Theme Builder template, string translation. After the slots, so an
 			// author's override is what gets translated.
 			if ( class_exists( 'UiChemy_I18n_Strings' ) ) {
-				UiChemy_I18n_Strings::apply_translations( $dom, $settings );
+				UiChemy_I18n_Strings::apply_translations( $dom, $settings, (string) $this->get_id() );
 			}
 
 			$widget_scope_selector = '.elementor-element-' . $this->get_id();
@@ -3666,6 +3670,11 @@ JS;
 				);
 			}
 
+			// Inline scripts of the markup, their words in the page's language (UiChemy Multilingual).
+			if ( ! $is_editor && class_exists( 'UiChemy_Composer_Renderer' ) ) {
+				$output = UiChemy_Composer_Renderer::l10n_script_html( $output, (string) $this->get_id() );
+			}
+
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- raw_html markup is kses-filtered on save for users without unfiltered_html (Elementor pipeline); admins author it raw, mirroring core's Custom HTML block.
 			echo $output;
 
@@ -3759,9 +3768,9 @@ JS;
 						// Printed in <head> already.
 					} elseif ( 'body' === (string) ( $settings['raw_js_placement'] ?? '' ) && class_exists( 'UiChemy_Fast_Load' ) ) {
 						// 'Before Body': printed just before </body>, after the other footer scripts.
-						UiChemy_Fast_Load::queue_body_code( 'js', $this->get_id(), $this->build_frontend_js_runtime( $settings['raw_js'] ) );
+						UiChemy_Fast_Load::queue_body_code( 'js', $this->get_id(), $this->build_frontend_js_runtime( UiChemy_Composer_Renderer::l10n_js( (string) $settings['raw_js'], (string) $this->get_id() ) ) );
 					} else {
-						$this->enqueue_inline_widget_js( $this->build_frontend_js_runtime( $settings['raw_js'] ), $script_deps );
+						$this->enqueue_inline_widget_js( $this->build_frontend_js_runtime( UiChemy_Composer_Renderer::l10n_js( (string) $settings['raw_js'], (string) $this->get_id() ) ), $script_deps );
 					}
 				}
 			}

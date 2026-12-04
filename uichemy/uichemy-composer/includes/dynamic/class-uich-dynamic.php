@@ -42,6 +42,14 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 		private static $documents = array();
 
 		/**
+		 * Posts whose content `the_content` is filtering right now, innermost last
+		 * (the global post when the filter started; see enter_content()).
+		 *
+		 * @var int[]
+		 */
+		private static $content_owners = array();
+
+		/**
 		 * Parallel to $documents: whether each entry is NESTED content (a synced pattern,
 		 * another post's content) that adds its own restrictions to the document around it
 		 * instead of replacing it.
@@ -323,8 +331,18 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			if ( $post_id ) {
 				return self::document_trusted( (int) $post_id );
 			}
-			foreach ( self::trust_chain() as $id ) {
+			$chain = self::trust_chain();
+			foreach ( $chain as $id ) {
 				if ( ! self::document_trusted( $id ) ) {
+					return false;
+				}
+			}
+			if ( self::$content_owners ) {
+				// Post content shown inside another document (a theme-builder template
+				// wrapping the post, V-22): the post's own text runs with ITS author's
+				// trust, never the template's. Both must hold it.
+				$owner = (int) end( self::$content_owners );
+				if ( $owner > 0 && ! in_array( $owner, $chain, true ) && ! self::document_trusted( $owner ) ) {
 					return false;
 				}
 			}
@@ -342,9 +360,7 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			if ( ! $post_id ) {
 				$trusted = current_user_can( 'unfiltered_html' );
 			} else {
-				$author  = (int) get_post_field( 'post_author', $post_id );
-				$trusted = $author > 0 && user_can( $author, 'unfiltered_html' )
-					&& ! get_post_meta( $post_id, self::UNTRUSTED_EDIT_META, true );
+				$trusted = self::post_trusted( $post_id );
 			}
 			/**
 			 * Filter whether a document's templates run with the full engine.
@@ -371,10 +387,29 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			if ( ! self::has_dynamic( $html ) ) {
 				return $html;
 			}
-			if ( self::author_trusted( $post_id ) && self::caller_may_use_trust() ) {
-				return self::render_html( $html, $overrides );
+			/**
+			 * Filter the language a section's dynamic content is read in ('' = the request's own).
+			 * A builder canvas open in a language renders its loops (products, categories,
+			 * {{ post.title }}) in that language, though its address has no language prefix.
+			 *
+			 * @param string $lang    Language code, or ''.
+			 * @param int    $post_id Document id (0 = current document).
+			 */
+			$lang   = (string) apply_filters( 'uich_dynamic_render_lang', '', (int) $post_id );
+			$pushed = '' !== $lang && class_exists( 'Uich_L10n_Context' );
+			if ( $pushed ) {
+				Uich_L10n_Context::push( $lang ); // Always paired with pop(), even for a refused code.
 			}
-			return self::render_untrusted_html( $html, $overrides );
+			try {
+				if ( self::author_trusted( $post_id ) && self::caller_may_use_trust() ) {
+					return self::render_html( $html, $overrides );
+				}
+				return self::render_untrusted_html( $html, $overrides );
+			} finally {
+				if ( $pushed ) {
+					Uich_L10n_Context::pop();
+				}
+			}
 		}
 
 		/**
@@ -415,8 +450,77 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			);
 		}
 
+		/**
+		 * A post's author and its last editor hold `unfiltered_html`.
+		 *
+		 * @param int $post_id Post id.
+		 * @return bool
+		 */
+		private static function post_trusted( $post_id ) {
+			$author = (int) get_post_field( 'post_author', (int) $post_id );
+			return $author > 0 && user_can( $author, 'unfiltered_html' )
+				&& ! get_post_meta( (int) $post_id, self::UNTRUSTED_EDIT_META, true );
+		}
+
+		/**
+		 * `the_content` starts (first callback): remember whose content it is.
+		 *
+		 * @param string $content Content.
+		 * @return string
+		 */
+		public static function enter_content( $content ) {
+			if ( self::$next_owner ) {
+				$owner = self::$next_owner;
+			} elseif ( self::expanding_post_content() ) {
+				$owner = (int) end( self::$expanding );
+			} else {
+				$owner = (int) get_the_ID();
+			}
+			self::$content_owners[] = $owner;
+			self::$next_owner       = 0;
+			return $content;
+		}
+
+		/**
+		 * Owner of the next `the_content` run (content_of()), 0 = the global post.
+		 *
+		 * @var int
+		 */
+		private static $next_owner = 0;
+
+		/**
+		 * Filter another post's content through `the_content` as that post's (a dynamic
+		 * field or tag printing post X inside page Y): its blocks are judged by X's author.
+		 *
+		 * @param int    $post_id Post whose content it is.
+		 * @param string $content Its content.
+		 * @return string
+		 */
+		public static function content_of( $post_id, $content ) {
+			$was              = self::$next_owner;
+			self::$next_owner = (int) $post_id;
+			try {
+				return (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, so post content renders as the theme renders it.
+			} finally {
+				self::$next_owner = $was;
+			}
+		}
+
+		/**
+		 * `the_content` ends (last callback).
+		 *
+		 * @param string $content Content.
+		 * @return string
+		 */
+		public static function leave_content( $content ) {
+			array_pop( self::$content_owners );
+			return $content;
+		}
+
 		/** Register the editor-preview + field-introspection REST routes. */
 		public static function init() {
+			add_filter( 'the_content', array( __CLASS__, 'enter_content' ), -PHP_INT_MAX );
+			add_filter( 'the_content', array( __CLASS__, 'leave_content' ), PHP_INT_MAX );
 			add_action( 'post_updated', array( __CLASS__, 'note_post_update' ), 10, 3 );
 			add_action( 'wp_insert_post', array( __CLASS__, 'record_editor_trust' ), 10, 3 );
 			add_action( 'uich_cb/cb_content_saved', array( __CLASS__, 'record_content_trust' ) );
@@ -1586,6 +1690,28 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 		}
 
 		/**
+		 * Put back Twig that the editor kept in placeholder attributes while it
+		 * parsed raw_html (`<a{% if x %} class="on"{% endif %}>` would otherwise be
+		 * broken into attributes by the browser). A safety net: the editor restores
+		 * them itself before saving.
+		 *
+		 * @param string $html Template.
+		 * @return string
+		 */
+		public static function restore_tag_placeholders( $html ) {
+			if ( ! is_string( $html ) || false === strpos( $html, 'data-uich-tw-' ) ) {
+				return $html;
+			}
+			return preg_replace_callback(
+				'/\s?data-uich-tw-\d+="([^"]*)"/',
+				function ( $m ) {
+					return rawurldecode( $m[1] );
+				},
+				$html
+			);
+		}
+
+		/**
 		 * Undo percent-encoded Twig delimiters so an encoded token still resolves.
 		 *
 		 * A token used as an attribute VALUE — `src="{{ post.thumbnail.src('large') }}"`
@@ -1629,10 +1755,11 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 		 * @return string
 		 */
 		public static function render_html( $html, array $overrides = array() ) {
+			$html = self::restore_tag_placeholders( $html );
 			if ( ! self::has_dynamic( $html ) ) {
 				return $html;
 			}
-			$html = self::restore_encoded_tokens( $html );
+			$html = self::restore_encoded_tokens( (string) apply_filters( 'uich_dynamic_pre_render', $html, $overrides ) );
 			self::boot();
 			$context = array_merge( self::build_context(), $overrides );
 			$out     = Uich_Twig::render( $html, $context );

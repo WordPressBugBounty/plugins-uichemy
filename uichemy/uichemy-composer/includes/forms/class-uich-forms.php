@@ -280,7 +280,7 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 					};
 					send().then(function(res){
 						if(btn){ btn.disabled = false; }
-						msg.textContent = (res && res.message) ? res.message : ((res && res.success) ? 'Thank you!' : 'Something went wrong.');
+						msg.textContent = (res && res.message) ? res.message : ((res && res.success) ? <?php echo wp_json_encode( __( 'Thank you!', 'uichemy' ) ); ?> : <?php echo wp_json_encode( __( 'Something went wrong.', 'uichemy' ) ); ?>);
 						msg.className = 'uich-form-message ' + ((res && res.success) ? 'is-success' : 'is-error');
 						if(res && res.success){
 							if(res.redirect){ window.location.href = res.redirect; }
@@ -288,7 +288,7 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 						}
 					}).catch(function(){
 						if(btn){ btn.disabled = false; }
-						msg.textContent = 'Network error. Please try again.';
+						msg.textContent = <?php echo wp_json_encode( __( 'Network error. Please try again.', 'uichemy' ) ); ?>;
 						msg.className = 'uich-form-message is-error';
 					});
 				}, false);
@@ -458,7 +458,7 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 		 * Word documents by default — never SVG, HTML or scripts), checked by
 		 * content as well as name (wp_handle_upload()), and no larger than
 		 * `uich_form_upload_max_bytes` (5 MB). Files go under
-		 * uploads/uichemy-forms/<random>/ with a random name prefix, so a
+		 * uploads/uichemy/forms/<random>/ with a random name prefix, so a
 		 * submission's file cannot be found by guessing.
 		 *
 		 * @param array      $files     $_FILES-shaped array from the request.
@@ -500,7 +500,14 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 				require_once ABSPATH . 'wp-admin/includes/file.php';
 			}
 
-			$dir    = 'uichemy-forms/' . wp_generate_password( 20, false );
+			// uploads/uichemy/forms (Uich_Storage). While an older site still has uploads/uichemy-forms
+			// (not moved yet), new files join it, so the move stays one rename.
+			$folder = 'uichemy-forms/';
+			if ( class_exists( 'Uich_Storage' ) ) {
+				$base   = Uich_Storage::uploads_dir();
+				$folder = ( '' !== $base && Uich_Storage::is_real_dir( dirname( $base ) . '/uichemy-forms' ) ) ? 'uichemy-forms/' : Uich_Storage::DIR . '/forms/';
+			}
+			$dir    = $folder . wp_generate_password( 20, false );
 			$subdir = static function ( $uploads ) use ( $dir ) {
 				$uploads['subdir'] = '/' . $dir;
 				$uploads['path']   = $uploads['basedir'] . '/' . $dir;

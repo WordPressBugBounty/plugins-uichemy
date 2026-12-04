@@ -338,6 +338,7 @@ if ( ! class_exists( 'UiChemy_Bricks_Driver' ) ) {
 			$key      = $this->meta_key( $post_id, $area );
 			$existing = get_post_meta( $post_id, $key, true );
 			$existing = is_array( $existing ) ? $existing : array();
+			$sections = $this->guard_sections( $post_id, $area, $key, $sections, $existing );
 
 			// Index the current Composer elements so a surviving uid keeps its
 			// untouched native settings.
@@ -398,7 +399,9 @@ if ( ! class_exists( 'UiChemy_Bricks_Driver' ) ) {
 
 			// See the class docblock: update_post_meta() unslashes the whole
 			// value, so this MUST be re-slashed or the entire page is corrupted.
+			$this->announce_meta_write( $post_id, $key );
 			$written = update_post_meta( $post_id, $key, wp_slash( $out ) );
+			$this->announce_meta_write( 0, '' );
 
 			return false === $written ? $this->explain_failed_write( $post_id, $key, $out ) : true;
 		}
@@ -695,7 +698,7 @@ if ( ! class_exists( 'UiChemy_Bricks_Driver' ) ) {
 			foreach ( self::$footer_js as $uid => $raw_js ) {
 				// Motion variables -> values preamble + property reads.
 				if ( class_exists( 'UiChemy_Composer_Renderer' ) ) {
-					$raw_js = \UiChemy_Composer_Renderer::compile_motion( $raw_js );
+					$raw_js = \UiChemy_Composer_Renderer::compile_motion( \UiChemy_Composer_Renderer::l10n_js( $raw_js, (string) $uid ) );
 				}
 				$safe_js = preg_replace( '#</(script)#i', '<\\\\/$1', $raw_js );
 				echo "\n<script id=\"uichemy-composer-js-" . esc_attr( $uid ) . '" data-cfasync="false" data-no-optimize="1">';

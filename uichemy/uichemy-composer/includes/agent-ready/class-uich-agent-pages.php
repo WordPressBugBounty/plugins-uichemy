@@ -201,6 +201,10 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 				$at = strpos( $page, '/index.php/' );
 				if ( false !== $at ) {
 					$_SERVER['PATH_INFO'] = substr( $page, $at + strlen( '/index.php' ) );
+				} else {
+					// The page has no index.php in its path (the home page): the old
+					// PATH_INFO would still name the .md file and give a 404.
+					unset( $_SERVER['PATH_INFO'] );
 				}
 			}
 		}

@@ -429,7 +429,15 @@ if ( ! class_exists( 'UiChemy_Cache_Clear' ) ) {
 					$urls[] = trailingslashit( $a ) . 'page/' . $n . '/';
 				}
 			}
-			return array_values( array_unique( $urls ) );
+			/**
+			 * The pages a post change clears. UiChemy Multilingual adds the same pages in
+			 * each of its languages (/fr/…): one page for every language shares the design.
+			 *
+			 * @param string[] $urls Absolute URLs.
+			 * @param WP_Post  $post The post.
+			 */
+			$urls = (array) apply_filters( 'uichemy/cache/related_urls', $urls, $post );
+			return array_values( array_unique( array_filter( $urls, 'is_string' ) ) );
 		}
 
 		/**

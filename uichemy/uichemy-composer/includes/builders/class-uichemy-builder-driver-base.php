@@ -208,5 +208,39 @@ if ( ! class_exists( 'UiChemy_Builder_Driver_Base' ) ) {
 				)
 			);
 		}
+
+		/**
+		 * Formerly gave every section's raw_html its translation keys. Composer texts
+		 * are named by their words now: the save guard is gone, so this returns the
+		 * sections as they are (Uich_L10n_Save_Hooks is no longer loaded).
+		 *
+		 * @param int    $post_id  Post being written.
+		 * @param string $area     Content area.
+		 * @param string $target   'elementor', 'gutenberg' or the Bricks meta key.
+		 * @param array  $sections Sections about to be written.
+		 * @param mixed  $stored   The storage the driver already loaded for this post.
+		 * @return array Sections.
+		 */
+		protected function guard_sections( $post_id, $area, $target, array $sections, $stored ) {
+			if ( ! class_exists( 'Uich_L10n_Save_Hooks' ) ) {
+				return $sections;
+			}
+
+			return Uich_L10n_Save_Hooks::instance()->guard_sections( $post_id, $area, $target, $sections, $stored );
+		}
+
+		/**
+		 * Tell the translation-key save hook which post a meta write belongs to
+		 * (WordPress does not pass it to sanitize_post_meta_{key}). Post 0 clears it.
+		 *
+		 * @param int    $post_id Post ID, or 0.
+		 * @param string $key     Meta key.
+		 * @return void
+		 */
+		protected function announce_meta_write( $post_id, $key ) {
+			if ( class_exists( 'Uich_L10n_Save_Hooks' ) ) {
+				Uich_L10n_Save_Hooks::instance()->writing( $post_id, $key );
+			}
+		}
 	}
 }

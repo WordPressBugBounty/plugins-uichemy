@@ -441,6 +441,64 @@
 		return el( PanelBody, { title: __( 'Content', 'uichemy' ), initialOpen: true }, children );
 	}
 
+	// The page's own text styles, as the editor canvas draws them around this block:
+	// body text, links and headings. The preview is a srcdoc document of its own, so
+	// it got none of them and fell back to the browser's defaults (Times, blue
+	// underlined links), while on the page the section inherits the theme's. Read
+	// from hidden probes next to the block and written as :where() rules
+	// (specificity 0): the section's own CSS, the globals and canvas.css still win.
+	var BASE_PROPS = [ 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'color' ];
+	function readBaseCss( frame ) {
+		var doc = frame && frame.ownerDocument;
+		if ( ! doc || ! doc.defaultView ) { return ''; }
+		var host = ( frame.closest && frame.closest( '.editor-styles-wrapper' ) ) || frame.parentNode || doc.body;
+		if ( ! host ) { return ''; }
+		var probe = doc.createElement( 'div' );
+		probe.setAttribute( 'aria-hidden', 'true' );
+		probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:-9999px;top:0;width:600px;contain:layout style;';
+		var tags = [ 'p', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' ];
+		tags.forEach( function ( t ) {
+			var node = doc.createElement( t );
+			if ( 'a' === t ) { node.setAttribute( 'href', '#' ); }
+			node.textContent = 'x';
+			probe.appendChild( node );
+		} );
+		var out = '';
+		try {
+			host.appendChild( probe );
+			var view = doc.defaultView;
+			var clean = function ( v ) { return String( v || '' ).replace( /[<>{};]/g, '' ); };
+			var rule = function ( sel, node, props ) {
+				var cs = view.getComputedStyle( node );
+				var body = props.map( function ( prop ) {
+					var v = clean( cs.getPropertyValue( prop ) );
+					return v ? prop + ':' + v + ';' : '';
+				} ).join( '' );
+				return body ? ':where(' + sel + '){' + body + '}' : '';
+			};
+			out += rule( 'body', probe, BASE_PROPS );
+			out += rule( 'a', probe.children[ 1 ], [ 'color', 'text-decoration-line', 'text-decoration-color', 'font-weight' ] );
+			for ( var i = 2; i < probe.children.length; i++ ) {
+				out += rule( tags[ i ], probe.children[ i ], BASE_PROPS );
+			}
+		} catch ( e ) {
+			out = '';
+		}
+		if ( probe.parentNode ) { probe.parentNode.removeChild( probe ); }
+		return out;
+	}
+
+	function applyBaseCss( d, cssText ) {
+		if ( ! d || ! d.head || ! cssText ) { return; }
+		var tag = d.getElementById( 'uich-pv-base' );
+		if ( ! tag ) {
+			tag = d.createElement( 'style' );
+			tag.id = 'uich-pv-base';
+			d.head.insertBefore( tag, d.head.firstChild );
+		}
+		if ( tag.textContent !== cssText ) { tag.textContent = cssText; }
+	}
+
 	// Build standard-scope 3rd-party asset tags (CDN <link>/<script>) from the
 	// raw_deps_standard JSON — mirrors the PHP renderer's build_standard_deps_output
 	// so the editor iframe loads the same libraries the front end does.
@@ -532,6 +590,16 @@
 	function currentPostId() {
 		try { return ( wp.data.select( 'core/editor' ).getCurrentPostId() ) || 0; } catch ( e ) { return 0; }
 	}
+	// The language the editor is open in ('' = the original): a loop shows its products and
+	// categories in that language, as the page does there. The Multilingual menu keeps it on
+	// window.uichemyL10nEditorLang; the editor's address drops `uich-lang` for a moment while
+	// it loads, so the address is only the last fallback.
+	function editingLang() {
+		if ( typeof window.uichemyL10nEditorLang === 'string' ) { return window.uichemyL10nEditorLang; }
+		var cfg = window.uichemyL10nEditor;
+		if ( cfg && typeof cfg.lang === 'string' ) { return cfg.lang; }
+		try { return new URL( window.location.href ).searchParams.get( 'uich-lang' ) || ''; } catch ( e ) { return ''; }
+	}
 	var atomPreviewCache = {};
 	function useDynamicResolvedHtml( settings ) {
 		var rawHtml = settings.raw_html || '';
@@ -546,7 +614,8 @@
 				return undefined;
 			}
 			var pid = currentPostId();
-			var key = pid + '|' + rawHtml;
+			var lang = editingLang();
+			var key = pid + '|' + lang + '|' + rawHtml;
 			if ( atomPreviewCache[ key ] ) {
 				setResolved( atomPreviewCache[ key ] );
 				return undefined;
@@ -556,7 +625,7 @@
 				method: 'POST',
 				credentials: 'same-origin',
 				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce || '' },
-				body: JSON.stringify( { html: rawHtml, post_id: pid } )
+				body: JSON.stringify( lang ? { html: rawHtml, post_id: pid, uich_lang: lang } : { html: rawHtml, post_id: pid } )
 			} ).then( function ( r ) { return r.ok ? r.json() : null; } ).then( function ( res ) {
 				if ( ! alive ) { return; }
 				var out = ( res && typeof res.html === 'string' ) ? res.html : rawHtml;
@@ -567,6 +636,23 @@
 		}, [ rawHtml ] );
 
 		return resolved;
+	}
+
+	// Editor canvas CSS variables (Core Framework, theme.json…) as one :root rule for the preview iframe.
+	function readHostVarsCss( doc ) {
+		var vars = {};
+		[ doc.documentElement, doc.body ].forEach( function ( node ) {
+			if ( ! node ) { return; }
+			var cs = doc.defaultView.getComputedStyle( node );
+			for ( var i = 0; i < cs.length; i++ ) {
+				var val = cs[ i ].indexOf( '--' ) === 0 ? cs.getPropertyValue( cs[ i ] ).trim() : '';
+				if ( val ) { vars[ cs[ i ] ] = val; }
+			}
+		} );
+		var decls = Object.keys( vars ).map( function ( name ) {
+			return name + ':' + vars[ name ].replace( /</g, '\\3c ' ); // `<` must not close the <style>.
+		} );
+		return decls.length ? ':root{' + decls.join( ';' ) + '}' : '';
 	}
 
 	// Self-contained editor preview. Renders the composer's HTML/CSS/JS inside an
@@ -648,6 +734,36 @@
 			return function () { mo.disconnect(); };
 		}, [ settings.site_custom_code_head ] );
 
+		// Re-read the canvas variables when its styles change or a late stylesheet loads.
+		var hvState = useState( '' );
+		var hostVarsCss = hvState[ 0 ];
+		var setHostVarsCss = hvState[ 1 ];
+		var hostVarsRef = useRef( '' );
+		hostVarsRef.current = hostVarsCss;
+		useEffect( function () {
+			var doc = ref.current.ownerDocument;
+			var timer = null;
+			function sync() {
+				window.clearTimeout( timer );
+				timer = window.setTimeout( function () { setHostVarsCss( readHostVarsCss( doc ) ); }, 150 );
+			}
+			function onLoad( e ) {
+				if ( e.target.tagName === 'LINK' ) { sync(); }
+			}
+			var attrs = { attributes: true, attributeFilter: [ 'style', 'class' ] };
+			var mo = new MutationObserver( sync );
+			mo.observe( doc.head, { childList: true, subtree: true, characterData: true, attributes: true } );
+			mo.observe( doc.documentElement, attrs );
+			mo.observe( doc.body, attrs );
+			doc.addEventListener( 'load', onLoad, true ); // Capture: load doesn't bubble.
+			setHostVarsCss( readHostVarsCss( doc ) );
+			return function () {
+				window.clearTimeout( timer );
+				mo.disconnect();
+				doc.removeEventListener( 'load', onLoad, true );
+			};
+		}, [] );
+
 		// IDs/wrapper let us update html/css/globals IN PLACE (see the in-place
 		// effect below) instead of reassigning srcDoc, which fully reloads the
 		// iframe — dropping input focus and the floating editor toolbar that lives
@@ -660,14 +776,19 @@
 		// preflight and scopes every rule to the `.uich-tw` island, so the
 		// section's own markup is not restyled.
 		var canvasCssUrl = ( window.uichUiChemyBlockCfg && window.uichUiChemyBlockCfg.canvasCss ) || '';
+		// The page's text styles around the block (readBaseCss()), read once the frame
+		// is in the canvas; kept so a reload of the preview starts with them.
+		var baseCssRef = useRef( '' );
 		var nextSrcDoc = '<!doctype html><html><head><meta charset="utf-8">'
 			+ '<base target="_blank">'
 			// flow-root keeps the first and last elements' margins INSIDE body. They
 			// used to collapse through it, so body.scrollHeight (what resize()
 			// measures) came up short by exactly those margins and the frame showed
 			// its own scrollbar. The space they take is the same as on the page.
+			+ '<style id="uich-pv-base">' + baseCssRef.current + '</style>'
 			+ '<style>html,body{margin:0;padding:0;}body{display:flow-root;}</style>'
 			+ ( canvasCssUrl ? '<link rel="stylesheet" id="uich-pv-canvas-css" href="' + canvasCssUrl.replace( /"/g, '&quot;' ) + '">' : '' )
+			+ '<style id="uich-pv-host-vars">' + hostVarsCss + '</style>' // Before globals, so UiChemy globals win.
 			+ '<style data-uichemy-globals id="uich-pv-globals">' + ( globalsCss || '' ) + '</style>'
 			+ pageCode.head
 			+ deps.before
@@ -728,9 +849,11 @@
 				if ( cssEl && cssEl.textContent !== css ) { cssEl.textContent = css; }
 				var gEl = d.getElementById( 'uich-pv-globals' );
 				if ( gEl && gEl.textContent !== ( globalsCss || '' ) ) { gEl.textContent = globalsCss || ''; }
+				var hvEl = d.getElementById( 'uich-pv-host-vars' );
+				if ( hvEl && hvEl.textContent !== hostVarsCss ) { hvEl.textContent = hostVarsCss; }
 			} catch ( e ) { /* cross-origin guard */ }
 			return undefined;
-		}, [ html, css, globalsCss ] );
+		}, [ html, css, globalsCss, hostVarsCss ] );
 
 		useEffect( function () {
 			var frame = ref.current;
@@ -782,10 +905,18 @@
 
 			function onLoad() {
 				if ( restoreIfNavigatedAway() ) { return; }
+				try {
+					var base = readBaseCss( frame );
+					if ( base ) { baseCssRef.current = base; }
+					applyBaseCss( frame.contentDocument, baseCssRef.current );
+				} catch ( e ) { /* cross-origin guard */ }
 				resize();
 				try {
 					var d = frame.contentDocument;
 					if ( d ) {
+						// Variables read before the frame loaded had nowhere to go.
+						var hvEl = d.getElementById( 'uich-pv-host-vars' );
+						if ( hvEl && hvEl.textContent !== hostVarsRef.current ) { hvEl.textContent = hostVarsRef.current; }
 						d.addEventListener( 'click', swallowLinkNav, true );
 						applyOutline( d, outlineOn );
 					}

@@ -62,6 +62,13 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		private static $depth = 0;
 
 		/**
+		 * Template IDs being rendered, innermost last.
+		 *
+		 * @var int[]
+		 */
+		private static $templates = array();
+
+		/**
 		 * Registry loaded from the option (name => text); null until first needed.
 		 *
 		 * @var array<string,string>|null
@@ -123,10 +130,12 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		/**
 		 * A template render starts.
 		 *
+		 * @param int $template_id Template post ID (0 when unknown).
 		 * @return void
 		 */
-		public static function enter() {
+		public static function enter( $template_id = 0 ) {
 			++self::$depth;
+			self::$templates[] = (int) $template_id;
 		}
 
 		/**
@@ -136,6 +145,7 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		 */
 		public static function leave() {
 			self::$depth = max( 0, self::$depth - 1 );
+			array_pop( self::$templates );
 			if ( 0 === self::$depth ) {
 				self::$dynamic = array();
 			}
@@ -186,12 +196,23 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		}
 
 		/**
+		 * The template rendering now (innermost), 0 outside a template.
+		 *
+		 * @return int
+		 */
+		public static function current_template() {
+			return self::$templates ? (int) end( self::$templates ) : 0;
+		}
+
+		/**
 		 * Is a template rendering on a multilingual site?
 		 *
 		 * @return bool
 		 */
 		public static function in_scope() {
-			return self::$depth > 0 && class_exists( 'UiChemy_I18n' ) && UiChemy_I18n::is_active();
+			// String translation is WPML's / Polylang's; UiChemy Multilingual translates
+			// templates through `uichemy/l10n/render_dom` instead (apply_translations()).
+			return self::$depth > 0 && class_exists( 'UiChemy_I18n' ) && in_array( UiChemy_I18n::engine(), array( 'wpml', 'polylang' ), true );
 		}
 
 		/**
@@ -325,14 +346,27 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		 *
 		 * @param \DOMNode $dom      Parsed widget markup.
 		 * @param array    $settings Widget settings.
+		 * @param string   $uid      Section uid (Elementor element id, block uid, Bricks element id).
 		 * @return void
 		 */
-		public static function apply_translations( $dom, $settings ) {
+		public static function apply_translations( $dom, $settings, $uid = '' ) {
 			if ( class_exists( 'UiChemy_I18n_Composer_Text' ) && is_array( $settings ) && ! empty( $settings[ UiChemy_I18n_Composer_Text::SETTING ] ) ) {
 				UiChemy_I18n_Composer_Text::apply( $dom, $settings[ UiChemy_I18n_Composer_Text::SETTING ] );
 			}
 			if ( self::in_scope() ) {
 				self::translate_dom( $dom );
+			}
+			if ( has_action( 'uichemy/l10n/render_dom' ) ) {
+				/**
+				 * Fires on every Composer section's parsed markup, after slots and the
+				 * WPML/Polylang translations, before CSS scoping and serialisation.
+				 * UiChemy Multilingual replaces keyed units here (templates are overlays).
+				 *
+				 * @param \DOMDocument $dom         Parsed section markup (edit in place).
+				 * @param string       $uid         Section uid ('' when the caller has none).
+				 * @param int          $template_id Theme-builder template rendering now, 0 outside one.
+				 */
+				do_action( 'uichemy/l10n/render_dom', $dom, (string) $uid, self::current_template() );
 			}
 		}
 

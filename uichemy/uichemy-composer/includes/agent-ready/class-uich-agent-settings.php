@@ -254,6 +254,12 @@ if ( ! class_exists( 'Uich_Agent_Settings' ) ) {
 		 */
 		private static function merge( array $base, array $patch ) {
 			foreach ( $patch as $key => $value ) {
+				// An empty object ({} arrives as an empty array) changes nothing in a section:
+				// it must not replace the whole section, e.g. {"mcp": {}} left behind when the
+				// owner-only mcp.writes is dropped from an agent's patch.
+				if ( array() === $value && isset( $base[ $key ] ) && is_array( $base[ $key ] ) && ! self::is_list( $base[ $key ] ) ) {
+					continue;
+				}
 				if ( is_array( $value ) && isset( $base[ $key ] ) && is_array( $base[ $key ] ) && ! self::is_list( $value ) && ! self::is_list( $base[ $key ] ) ) {
 					$base[ $key ] = self::merge( $base[ $key ], $value );
 				} else {
