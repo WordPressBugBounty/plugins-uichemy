@@ -268,6 +268,20 @@ if ( ! class_exists( 'UiChemy_I18n_Strings' ) ) {
 		 */
 		public static function process( $text ) {
 			$text = (string) $text;
+
+			// While the DOM is parsed, the renderer holds brackets written as &#091;, &#x5b;
+			// and similar as placeholders (UiChemy_Composer_Renderer::keep_bracket_entities()).
+			// The DOM used to turn those into plain brackets, so their strings were registered
+			// with plain brackets. Look them up that way so existing translations still match,
+			// then put the placeholders back so the brackets still print as entities.
+			$held = array(
+				'uichlbrk91y' => '[',
+				'uichrbrk93y' => ']',
+			);
+			if ( false !== strpos( $text, 'uichlbrk91y' ) || false !== strpos( $text, 'uichrbrk93y' ) ) {
+				return strtr( self::process( strtr( $text, $held ) ), array_flip( $held ) );
+			}
+
 			if ( ! self::is_translatable( $text ) ) {
 				return $text;
 			}

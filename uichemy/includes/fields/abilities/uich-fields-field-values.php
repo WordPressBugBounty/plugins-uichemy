@@ -162,7 +162,9 @@ if ( uich_fields_mcp_ct_module_active() && uich_fields_mcp_ct_value_api_active()
 						// A field value is genuinely any JSON type, but the keyword is not optional:
 						// rest_validate_value_from_schema() emits _doing_it_wrong on every call
 						// without it, so each value write was writing a notice to the site's log.
-						'type'        => array( 'string', 'number', 'integer', 'boolean', 'array', 'object', 'null' ),
+						// 'integer' before 'number': input is cast to the first type that fits,
+						// so a whole number listed after 'number' would arrive as a float (10.0).
+						'type'        => array( 'string', 'integer', 'number', 'boolean', 'array', 'object', 'null' ),
 						'description' => 'Value to store. Use the raw form: an attachment ID for image/file, a post ID for post_object, an array of rows for a repeater.',
 					),
 					'dry_run'   => array(

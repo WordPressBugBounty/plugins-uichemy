@@ -439,6 +439,13 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 		 * runs over the page later shows them as text; brackets the author typed stay
 		 * plain, so their own shortcodes keep working.
 		 *
+		 * Every way of writing a bracket as an entity is kept, not only &#91;: a value
+		 * can arrive as &#091; (what esc_html() and wp_kses_post() turn &#91; into)
+		 * or as &#x5b; (typed by a visitor into a search or a comment), and the DOM
+		 * turned those into live brackets. All come back as &#91; / &#93;. They are held
+		 * under their own placeholder (…y), which string translation reads as the plain
+		 * bracket those texts always showed it (UiChemy_I18n_Strings::process()).
+		 *
 		 * @param string $html    HTML.
 		 * @param bool   $restore False before parsing, true after serialising.
 		 * @return string
@@ -448,7 +455,27 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 				'&#91;' => 'uichlbrk91x',
 				'&#93;' => 'uichrbrk93x',
 			);
-			return strtr( (string) $html, $restore ? array_flip( $map ) : $map );
+			if ( $restore ) {
+				return strtr(
+					(string) $html,
+					array(
+						'uichlbrk91x' => '&#91;',
+						'uichrbrk93x' => '&#93;',
+						'uichlbrk91y' => '&#91;',
+						'uichrbrk93y' => '&#93;',
+					)
+				);
+			}
+			$html = strtr( (string) $html, $map );
+			if ( false === strpos( $html, '&' ) ) {
+				return $html;
+			}
+			$kept = preg_replace(
+				array( '/&(?:#0*91|#x0*5b|lsqb|lbrack);/i', '/&(?:#0*93|#x0*5d|rsqb|rbrack);/i' ),
+				array( 'uichlbrk91y', 'uichrbrk93y' ),
+				$html
+			);
+			return null === $kept ? $html : $kept;
 		}
 
 		/**
@@ -2517,6 +2544,9 @@ JS;
 					$post_content = apply_filters( 'the_content', get_post_field( 'post_content', $post_id ) );
 					// Ensure headings carry id="" so <uichemy-toc /> links resolve.
 					$post_content = $this->apply_heading_ids( $post_content );
+					// Its shortcodes already ran. The document is run through shortcodes
+					// again, which must not run what that pass printed as text.
+					$post_content = UiChemy_Inert_Shortcodes::apply( $post_content );
 				}
 				if ( $attrs_str ) {
 					return $open_tag . $post_content . $close_tag;

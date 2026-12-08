@@ -2570,6 +2570,9 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 					$post_content = apply_filters( 'the_content', get_post_field( 'post_content', $post_id ) );
 					// Ensure headings carry id="" so <uichemy-toc /> links resolve.
 					$post_content = $this->apply_heading_ids( $post_content );
+					// Its shortcodes already ran. The document is run through shortcodes
+					// again, which must not run what that pass printed as text.
+					$post_content = UiChemy_Inert_Shortcodes::apply( $post_content );
 				}
 				if ( $attrs_str ) {
 					return $open_tag . $post_content . $close_tag;

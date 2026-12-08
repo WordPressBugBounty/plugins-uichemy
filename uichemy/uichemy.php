@@ -3,7 +3,7 @@
  * Plugin Name:       UiChemy - Convert Figma, Prompts and AI Builds to Elementor, Gutenberg and Bricks
  * Plugin URI:        https://uichemy.com
  * Description:       Convert Figma Design to 100% Editable WordPress websites in Elementor Website Builder and Gutenberg aka WordPress Block Editor.
- * Version:           5.10.0
+ * Version:           5.10.1
  * Author:            POSIMYTH
  * Author URI:        https://posimyth.com
  * License:           GPLv3
@@ -11,7 +11,7 @@
  * Text Domain:       uichemy
  * Domain Path:       /languages
  * Requires at least: 6.9
- * Tested up to:      7.1
+ * Tested up to:      7.2
  * Requires PHP:      7.4
  *
  * @link              https://posimyth.com
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'UICH_VERSION', '5.10.0' );
+define( 'UICH_VERSION', '5.10.1' );
 define( 'UICH_FILE', __FILE__ );
 define( 'UICH_PATH', plugin_dir_path( __FILE__ ) );
 define( 'UICH_URL', plugins_url( '/', __FILE__ ) );

@@ -82,9 +82,13 @@ if ( ! class_exists( 'UiChemy_Woo_Tags' ) ) {
 			// the rest are WooCommerce shortcodes.
 			$template_tags = array( 'woo-add-to-cart', 'woo-reviews', 'woo-mini-cart', 'woo-thankyou' );
 
-			return in_array( $type, $template_tags, true )
+			$html = in_array( $type, $template_tags, true )
 				? self::render_woo_template_tag( $type, $attrs_str, $is_editor )
 				: self::render_woo_tag( $type, $attrs_str, $is_editor );
+
+			// The page is run through shortcodes afterwards. Text in Woo's output that
+			// other people wrote (a review, an order note) must never run as one.
+			return UiChemy_Inert_Shortcodes::apply( $html );
 		}
 
 		/**

@@ -2,9 +2,9 @@
 Contributors: posimyththemes, dhaval4, sagarpatel124
 Tags: figma to wordpress, figma to elementor, figma to gutenberg, figma to bricks, ai website builder
 Requires at least: 6.9
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 5.10.0
+Stable tag: 5.10.1
 License: GPLv3
 License URI: https://opensource.org/licenses/GPL-3.0
 
@@ -292,6 +292,13 @@ Community support on [WordPress.org](https://wordpress.org/support/plugin/uichem
 == Changelog ==
 
 ### View full changelog and upcoming features: [uichemy.com/roadmap](https://uichemy.com/roadmap/?product=composer)
+
+= 5.10.1 = 7 December 2026
+- Improved: WordPress 7.2 compatibility.
+- Improved: Security for visitor text shown on your pages.
+- Improved: SEO tab stays in the dashboard when SEO is off.
+- Fixed: Role Manager not hiding AI Chat, code and globals.
+- Fixed: Various minor bugs and design improvements.
 
 = 5.10.0 = 4 December 2026
 - Added: Multilingual feature to translate your site into other languages.

@@ -122,6 +122,15 @@ if ( ! class_exists( 'Uich_CB_Editor' ) ) {
 				);
 			}
 
+			// Role Manager "No Access": say so, rather than blaming the content type.
+			if ( ! Uich_CB_Policy::role_allows() ) {
+				wp_die(
+					esc_html__( 'Your role does not have access to the UiChemy editor.', 'uichemy' ),
+					esc_html__( 'Builder', 'uichemy' ),
+					array( 'response' => 403 )
+				);
+			}
+
 			if ( ! Uich_CB_Policy::can_edit( $post ) ) {
 				wp_die(
 					esc_html__( 'This content type cannot be edited with the builder.', 'uichemy' ),

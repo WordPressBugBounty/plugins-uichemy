@@ -440,6 +440,11 @@ if ( ! class_exists( 'UiChemy_Code_Mode_Dispatcher' ) ) {
 		 * @return WP_Error|null Why the real run would refuse it, or null.
 		 */
 		private static function invalid_input( $ability, array $input ) {
+			// WordPress 7.2+: execute() prepares input (normalize, validate, sanitize, validate again).
+			if ( method_exists( $ability, 'prepare_input' ) ) {
+				$prepared = $ability->prepare_input( $input );
+				return is_wp_error( $prepared ) ? $prepared : null;
+			}
 			if ( ! method_exists( $ability, 'validate_input' ) ) {
 				return null;
 			}

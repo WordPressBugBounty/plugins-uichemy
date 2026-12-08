@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: UiChemy - Convert Figma, Prompts and AI Builds to Elementor, Gutenberg and Bricks 5.10.0\n"
+"Project-Id-Version: UiChemy - Convert Figma, Prompts and AI Builds to Elementor, Gutenberg and Bricks 5.10.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/uichemy\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-04T12:45:26+00:00\n"
+"POT-Creation-Date: 2026-12-07T11:33:29+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: uichemy\n"
@@ -47,8 +47,9 @@ msgstr ""
 #: composer-builder/includes/class-uich-cb-editor.php:86
 #: composer-builder/includes/class-uich-cb-editor.php:112
 #: composer-builder/includes/class-uich-cb-editor.php:120
-#: composer-builder/includes/class-uich-cb-editor.php:128
-#: composer-builder/includes/class-uich-cb-editor.php:145
+#: composer-builder/includes/class-uich-cb-editor.php:129
+#: composer-builder/includes/class-uich-cb-editor.php:137
+#: composer-builder/includes/class-uich-cb-editor.php:154
 msgid "Builder"
 msgstr ""
 
@@ -66,19 +67,19 @@ msgstr ""
 
 #: composer-builder/includes/class-uich-cb-editor.php:101
 #: composer-builder/includes/class-uich-cb-editor.php:103
-#: composer-builder/includes/class-uich-cb-editor.php:224
-#: composer-builder/includes/class-uich-cb-editor.php:261
-#: composer-builder/includes/class-uich-cb-editor.php:277
-#: composer-builder/includes/class-uich-cb-editor.php:283
+#: composer-builder/includes/class-uich-cb-editor.php:233
+#: composer-builder/includes/class-uich-cb-editor.php:270
+#: composer-builder/includes/class-uich-cb-editor.php:286
+#: composer-builder/includes/class-uich-cb-editor.php:292
 msgid "Open in UiChemy"
 msgstr ""
 
 #: composer-builder/includes/class-uich-cb-editor.php:102
-#: composer-builder/includes/class-uich-cb-editor.php:222
-#: composer-builder/includes/class-uich-cb-editor.php:281
+#: composer-builder/includes/class-uich-cb-editor.php:231
+#: composer-builder/includes/class-uich-cb-editor.php:290
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:683
-#: composer-builder/build/9.f5ecce83.js:3
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/9.b9d97a63.js:3
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/915.91bc60c8.js:1
 #: composer-builder/build/editor.js:30
 #: composer-builder/build/editor.js:44
@@ -88,7 +89,7 @@ msgstr ""
 #: composer-builder/build/editor.js:92
 #: composer-builder/build/editor.js:100
 #: composer-builder/build/editor.js:135
-#: new-dashboard/build/9.66ea459b.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 #: new-dashboard/build/857.1b7e4cc8.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:22
 #: new-dashboard/build/857.1b7e4cc8.js:29
@@ -130,75 +131,80 @@ msgstr ""
 msgid "You are not allowed to edit this page."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:127
+#: composer-builder/includes/class-uich-cb-editor.php:128
+#: composer-builder/includes/security/class-uich-cb-policy.php:140
+msgid "Your role does not have access to the UiChemy editor."
+msgstr ""
+
+#: composer-builder/includes/class-uich-cb-editor.php:136
 #: composer-builder/includes/security/class-uich-cb-policy.php:189
 msgid "This content type cannot be edited with the builder."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:144
+#: composer-builder/includes/class-uich-cb-editor.php:153
 msgid "The existing content could not be imported, so the page was left as it is."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:215
+#: composer-builder/includes/class-uich-cb-editor.php:224
 msgid "This page already has content"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:216
+#: composer-builder/includes/class-uich-cb-editor.php:225
 msgid "UiChemy will import it as one HTML section, so you can keep editing it here. Blocks and shortcodes are converted to their current HTML, so dynamic blocks (latest posts, forms) stop updating on their own."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:218
+#: composer-builder/includes/class-uich-cb-editor.php:227
 msgid "This page is built with Elementor. After the import, UiChemy shows it instead of the Elementor layout."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:220
+#: composer-builder/includes/class-uich-cb-editor.php:229
 msgid "Visitors keep seeing the page as it is now until you press Update in UiChemy. The page as it is now is also saved as a revision, so you can restore it from its history."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:221
+#: composer-builder/includes/class-uich-cb-editor.php:230
 msgid "Import and open in UiChemy"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:252
+#: composer-builder/includes/class-uich-cb-editor.php:261
 msgid "Someone else"
 msgstr ""
 
 #. translators: %s: user's display name.
-#: composer-builder/includes/class-uich-cb-editor.php:256
+#: composer-builder/includes/class-uich-cb-editor.php:265
 #, php-format
 msgid "%s is currently editing this page"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:257
+#: composer-builder/includes/class-uich-cb-editor.php:266
 msgid "If you both save, one of you will be asked to choose which version to keep. Taking over lets you edit now."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:258
+#: composer-builder/includes/class-uich-cb-editor.php:267
 #: new-dashboard/build/index.js:100
 msgid "Take over"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:259
+#: composer-builder/includes/class-uich-cb-editor.php:268
 msgid "Go back"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:274
+#: composer-builder/includes/class-uich-cb-editor.php:283
 msgid "This page was changed outside UiChemy"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:275
+#: composer-builder/includes/class-uich-cb-editor.php:284
 msgid "It was saved in another editor (for example the block editor) after its last UiChemy save. Those changes are not shown on the site, and the next save in UiChemy replaces them."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:276
+#: composer-builder/includes/class-uich-cb-editor.php:285
 msgid "They are kept in the page's revisions, so you can copy anything you need from there into UiChemy."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:279
+#: composer-builder/includes/class-uich-cb-editor.php:288
 msgid "View revisions"
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:297
+#: composer-builder/includes/class-uich-cb-editor.php:306
 #: composer-builder/includes/rest/class-uich-cb-rest-page.php:678
 #: includes/fields/content-types/class-uich-fields-admin-logic.php:145
 #: includes/fields/content-types/class-uich-fields-admin-logic.php:192
@@ -219,22 +225,22 @@ msgid "(no title)"
 msgstr ""
 
 #. translators: 1: page title, 2: product name, e.g. "UiChemy".
-#: composer-builder/includes/class-uich-cb-editor.php:301
+#: composer-builder/includes/class-uich-cb-editor.php:310
 #, php-format
 msgid "%1$s — %2$s"
 msgstr ""
 
 #. translators: %s: product name, e.g. "UiChemy".
-#: composer-builder/includes/class-uich-cb-editor.php:347
+#: composer-builder/includes/class-uich-cb-editor.php:356
 #, php-format
 msgid "Loading %s Builder..."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:420
+#: composer-builder/includes/class-uich-cb-editor.php:429
 msgid "The builder assets have not been built yet."
 msgstr ""
 
-#: composer-builder/includes/class-uich-cb-editor.php:422
+#: composer-builder/includes/class-uich-cb-editor.php:431
 msgid "Back to WordPress"
 msgstr ""
 
@@ -245,14 +251,14 @@ msgid "Page template set to \"%s\", so your sections span the full width of the 
 msgstr ""
 
 #: composer-builder/includes/class-uich-cb-enqueue.php:445
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/245.f8bd32cd.js:1
 #: composer-builder/build/editor.js:6
 #: composer-builder/build/editor.js:29
 #: composer-builder/build/editor.js:77
 #: composer-builder/build/editor.js:141
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/seo-editor.js:19
 msgid "Undo"
 msgstr ""
@@ -277,12 +283,12 @@ msgid "Opening…"
 msgstr ""
 
 #: composer-builder/includes/class-uich-cb-enqueue.php:449
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:35
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:77
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:32
 #: new-dashboard/build/index.js:39
@@ -330,9 +336,9 @@ msgid "UiChemy Canvas"
 msgstr ""
 
 #: composer-builder/includes/class-uich-cb-page-settings.php:233
-#: composer-builder/build/9.f5ecce83.js:3
+#: composer-builder/build/9.b9d97a63.js:3
 #: composer-builder/build/editor.js:124
-#: new-dashboard/build/9.66ea459b.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Theme default"
 msgstr ""
 
@@ -506,7 +512,7 @@ msgstr ""
 #: composer-builder/includes/library/class-uich-cb-library.php:3133
 #: uichemy-composer/includes/theme-builder/class-uichemy-template-store.php:817
 #: uichemy-composer/includes/theme-builder/class-uichemy-theme-builder-admin.php:337
-#: composer-builder/build/250.81b7974b.js:1
+#: composer-builder/build/250.e0746525.js:1
 #: composer-builder/build/915.91bc60c8.js:1
 #: composer-builder/build/editor.js:8
 #: composer-builder/build/editor.js:56
@@ -515,7 +521,7 @@ msgstr ""
 #: composer-builder/build/editor.js:124
 #: composer-builder/build/editor.js:136
 #: composer-builder/build/editor.js:138
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:15
 #: new-dashboard/build/composer.js:26
 #: new-dashboard/build/index.js:21
@@ -664,7 +670,7 @@ msgstr ""
 #: composer-builder/includes/rest/class-uich-cb-rest-cms.php:775
 #: includes/fields/content-types/class-uich-fields-field-groups-render.php:3865
 #: includes/fields/content-types/uich-fields-field-api.php:1359
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:100
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:32
@@ -677,7 +683,7 @@ msgstr ""
 #: composer-builder/includes/rest/class-uich-cb-rest-cms.php:779
 #: includes/fields/content-types/class-uich-fields-field-groups-render.php:3866
 #: includes/fields/content-types/uich-fields-field-api.php:1359
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:100
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:32
@@ -809,10 +815,6 @@ msgstr ""
 
 #: composer-builder/includes/rest/class-uich-cb-rest.php:220
 msgid "That revision does not belong to this page."
-msgstr ""
-
-#: composer-builder/includes/security/class-uich-cb-policy.php:140
-msgid "Your role does not have access to the UiChemy editor."
 msgstr ""
 
 #: composer-builder/includes/security/class-uich-cb-policy.php:202
@@ -1408,19 +1410,19 @@ msgstr ""
 msgid "Writes one Custom Fields custom field value onto a post, term, user, comment or the options screen."
 msgstr ""
 
-#: includes/fields/abilities/uich-fields-field-values.php:206
+#: includes/fields/abilities/uich-fields-field-values.php:208
 msgid "Delete Field Value"
 msgstr ""
 
-#: includes/fields/abilities/uich-fields-field-values.php:207
+#: includes/fields/abilities/uich-fields-field-values.php:209
 msgid "Deletes one stored Custom Fields custom field value from a post, term, user, comment or the options screen."
 msgstr ""
 
-#: includes/fields/abilities/uich-fields-field-values.php:536
+#: includes/fields/abilities/uich-fields-field-values.php:538
 msgid "Dry run: the value passed every check and nothing was written. Compare stored_value with what you sent before re-sending without dry_run."
 msgstr ""
 
-#: includes/fields/abilities/uich-fields-field-values.php:689
+#: includes/fields/abilities/uich-fields-field-values.php:691
 msgid "Dry run: nothing was deleted. Re-send without dry_run to apply it."
 msgstr ""
 
@@ -1629,16 +1631,16 @@ msgid "Viewing back end"
 msgstr ""
 
 #: includes/fields/content-types/class-uich-fields-admin-logic.php:456
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/226.ede7ffa0.js:2
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/226.775a1e46.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
 #: composer-builder/build/editor.js:2
 #: composer-builder/build/editor.js:85
 #: composer-builder/build/editor.js:123
 #: composer-builder/build/editor.js:138
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/857.1b7e4cc8.js:22
 #: new-dashboard/build/composer.js:22
 #: new-dashboard/build/index.js:108
@@ -1653,12 +1655,12 @@ msgstr ""
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:554
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:688
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:718
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/915.91bc60c8.js:1
 #: composer-builder/build/editor.js:30
 #: composer-builder/build/editor.js:100
 #: composer-builder/build/editor.js:120
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:3
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/fields-editor.js:1
@@ -2147,11 +2149,11 @@ msgstr ""
 
 #: includes/fields/content-types/class-uich-fields-field-groups-render.php:1132
 #: includes/fields/content-types/class-uich-fields-field-groups-render.php:5420
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:42
 #: composer-builder/build/editor.js:106
-#: new-dashboard/build/715.0f6df232.js:1
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/857.1b7e4cc8.js:30
 #: new-dashboard/build/composer.js:8
@@ -2179,7 +2181,7 @@ msgid "Search…"
 msgstr ""
 
 #: includes/fields/content-types/class-uich-fields-field-groups-render.php:1636
-#: composer-builder/build/226.ede7ffa0.js:3
+#: composer-builder/build/226.775a1e46.js:3
 #: composer-builder/build/editor.js:100
 #: new-dashboard/build/fields-editor.js:1
 msgid "Selected"
@@ -2239,11 +2241,11 @@ msgid "The data saved in this field is kept and will be editable again as soon a
 msgstr ""
 
 #: includes/fields/content-types/class-uich-fields-field-groups-render.php:3142
-#: composer-builder/build/9.f5ecce83.js:3
+#: composer-builder/build/9.b9d97a63.js:3
 #: composer-builder/build/editor.js:46
 #: composer-builder/build/editor.js:90
 #: composer-builder/build/editor.js:100
-#: new-dashboard/build/9.66ea459b.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:27
 #: new-dashboard/build/composer.js:30
@@ -2493,7 +2495,7 @@ msgstr ""
 #. translators: %s: language name
 #: includes/fields/content-types/class-uich-fields-register.php:782
 #: includes/fields/content-types/class-uich-fields-register.php:935
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:121
 #: new-dashboard/build/857.1b7e4cc8.js:17
 #: new-dashboard/build/857.1b7e4cc8.js:22
@@ -3923,7 +3925,7 @@ msgstr ""
 
 #: includes/new-dashboard/class-uich-nd-menu.php:176
 #: uichemy-composer/includes/seo/class-uich-seo-admin.php:181
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:124
 #: composer-builder/build/editor.js:140
 #: composer-builder/build/editor.js:142
@@ -4796,9 +4798,9 @@ msgstr ""
 
 #: includes/webpage/class-uich-webpage-import.php:12117
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:545
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:92
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:29
 msgid "Typography"
 msgstr ""
@@ -5083,12 +5085,12 @@ msgstr ""
 
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:466
 #: composer-builder/build/245.f8bd32cd.js:1
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:2
 #: composer-builder/build/editor.js:78
 #: composer-builder/build/editor.js:94
 #: composer-builder/build/editor.js:142
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/857.1b7e4cc8.js:10
 #: new-dashboard/build/composer.js:15
 #: new-dashboard/build/composer.js:32
@@ -5181,9 +5183,9 @@ msgid "Font Weight"
 msgstr ""
 
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:483
-#: composer-builder/build/250.81b7974b.js:1
+#: composer-builder/build/250.e0746525.js:1
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/index.js:55
 #: uichemy-composer/assets/js/uich-dd-schema.js:30
@@ -5198,12 +5200,12 @@ msgid "Gap"
 msgstr ""
 
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:485
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:14
 msgid "Globals"
 msgstr ""
@@ -5285,7 +5287,7 @@ msgid "Justify Content"
 msgstr ""
 
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:497
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:8
 #: composer-builder/build/editor.js:78
 #: composer-builder/build/editor.js:123
@@ -5383,11 +5385,11 @@ msgid "Overflow"
 msgstr ""
 
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:513
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:89
 #: composer-builder/build/editor.js:92
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:26
 #: new-dashboard/build/composer.js:29
@@ -5397,14 +5399,14 @@ msgstr ""
 #: uichemy-composer/includes/admin/class-uichemy-composer-enqueue.php:514
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:49
 #: uichemy-composer/includes/theme-builder/class-uichemy-locations.php:228
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/245.f8bd32cd.js:1
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:2
-#: composer-builder/build/523.4c099262.js:4
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:2
+#: composer-builder/build/523.b30d35b4.js:4
 #: composer-builder/build/editor.js:78
 #: composer-builder/build/editor.js:94
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:32
 #: new-dashboard/build/index.js:57
@@ -5688,8 +5690,8 @@ msgid "Add Text"
 msgstr ""
 
 #: uichemy-composer/includes/admin/widgets/class-uichemy-composer-widget.php:396
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Links"
 msgstr ""
 
@@ -5706,15 +5708,15 @@ msgid "Link Text"
 msgstr ""
 
 #: uichemy-composer/includes/admin/widgets/class-uichemy-composer-widget.php:488
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:5
-#: composer-builder/build/523.4c099262.js:6
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:5
+#: composer-builder/build/523.b30d35b4.js:6
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:89
 #: composer-builder/build/editor.js:100
-#: new-dashboard/build/715.0f6df232.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:26
@@ -5823,7 +5825,7 @@ msgstr ""
 
 #: uichemy-composer/includes/agent-ready/class-uich-agent-columns.php:158
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:309
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:106
 #: new-dashboard/build/index.js:40
 #: new-dashboard/build/index.js:59
@@ -6010,7 +6012,7 @@ msgstr ""
 msgid "Elementor data is not valid JSON."
 msgstr ""
 
-#: uichemy-composer/includes/dynamic/class-uich-filters.php:319
+#: uichemy-composer/includes/dynamic/class-uich-filters.php:321
 msgid "ago"
 msgstr ""
 
@@ -6113,7 +6115,7 @@ msgstr ""
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:66
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:349
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:664
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/915.91bc60c8.js:1
 #: composer-builder/build/915.91bc60c8.js:2
 #: composer-builder/build/editor.js:11
@@ -6121,7 +6123,7 @@ msgstr ""
 #: composer-builder/build/editor.js:94
 #: composer-builder/build/editor.js:100
 #: composer-builder/build/editor.js:142
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:15
 #: new-dashboard/build/composer.js:32
@@ -6142,8 +6144,8 @@ msgid "Delete"
 msgstr ""
 
 #: uichemy-composer/includes/forms/class-uich-forms-admin.php:67
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:3
 #: new-dashboard/build/index.js:57
 msgid "Export"
@@ -6974,13 +6976,13 @@ msgid "Address (slug)"
 msgstr ""
 
 #: uichemy-composer/includes/l10n/admin/class-uich-l10n-admin-objects.php:1066
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:90
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/715.0f6df232.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:16
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:27
@@ -7433,8 +7435,8 @@ msgid "Translation"
 msgstr ""
 
 #: uichemy-composer/includes/l10n/admin/class-uich-l10n-privacy.php:160
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:3
 msgid "Updated"
 msgstr ""
@@ -8119,11 +8121,11 @@ msgstr ""
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:134
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:227
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:235
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
 #: composer-builder/build/editor.js:46
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:8
 msgid "JS"
 msgstr ""
@@ -8139,11 +8141,11 @@ msgstr ""
 
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:145
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:218
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
 #: composer-builder/build/editor.js:46
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:22
 msgid "CSS"
 msgstr ""
@@ -8159,8 +8161,8 @@ msgstr ""
 
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:153
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:166
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/index.js:55
 msgid "Fonts"
 msgstr ""
@@ -8186,13 +8188,13 @@ msgid "How text shows while a font loads. Swap is recommended."
 msgstr ""
 
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:171
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:30
 #: composer-builder/build/editor.js:71
 #: composer-builder/build/editor.js:89
 #: composer-builder/build/editor.js:139
-#: new-dashboard/build/715.0f6df232.js:1
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/composer.js:26
 #: new-dashboard/build/index.js:57
 #: new-dashboard/build/index.js:64
@@ -8214,8 +8216,8 @@ msgid "Swap"
 msgstr ""
 
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:174
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Fallback"
 msgstr ""
 
@@ -8255,10 +8257,10 @@ msgid "Elementor > Settings > Advanced > Load Font Awesome 4 Support"
 msgstr ""
 
 #: uichemy-composer/includes/perf/class-uichemy-fast-load.php:201
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:92
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:29
 msgid "Assets"
 msgstr ""
@@ -9942,7 +9944,7 @@ msgstr ""
 
 #: assets/js/uich-copy-button.js:32
 #: assets/js/uich-copy-button.js:232
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 #: composer-builder/build/editor.js:78
 #: composer-builder/build/editor.js:94
 #: new-dashboard/build/composer.js:15
@@ -9957,9 +9959,9 @@ msgstr ""
 
 #: assets/js/uich-copy-button.js:67
 #: assets/js/uich-elementor-button.js:98
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/383.94a262af.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/383.169cf3b7.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/915.91bc60c8.js:1
 #: composer-builder/build/editor.js:44
 #: composer-builder/build/editor.js:45
@@ -9967,7 +9969,7 @@ msgstr ""
 #: composer-builder/build/editor.js:123
 #: composer-builder/build/editor.js:135
 #: composer-builder/build/editor.js:138
-#: new-dashboard/build/715.0f6df232.js:1
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:3
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:8
@@ -10011,32 +10013,32 @@ msgstr ""
 msgid "Upload Media & Paste Using %s"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "The two font roles every section can use."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Heading font"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Body font"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Body text"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/9.f5ecce83.js:3
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/9.b9d97a63.js:3
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:89
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/9.66ea459b.js:3
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/9.23c8a19a.js:3
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:26
 #: uichemy-composer/assets/js/uich-dd-schema.js:132
@@ -10044,21 +10046,21 @@ msgstr ""
 msgid "Size"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 msgid "Line height"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/9.f5ecce83.js:3
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/9.b9d97a63.js:3
 #: composer-builder/build/editor.js:46
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:89
 #: composer-builder/build/editor.js:92
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/9.66ea459b.js:3
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/9.23c8a19a.js:3
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:22
 #: new-dashboard/build/composer.js:26
@@ -10066,120 +10068,120 @@ msgstr ""
 msgid "Color"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Hover color"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Headings"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 #: uichemy-composer/assets/js/uich-dd-schema.js:110
 msgid "Weight"
 msgstr ""
 
 #. translators: %d: heading level 1-6
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "H%d size"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Buttons"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:88
 #: composer-builder/build/editor.js:89
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:25
 #: new-dashboard/build/composer.js:26
 msgid "Fill"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:88
 #: composer-builder/build/editor.js:89
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:25
 #: new-dashboard/build/composer.js:26
 msgid "Text color"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:89
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:26
 msgid "Corners"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Form fields"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:88
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:25
 msgid "Border color"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:46
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:8
 #: new-dashboard/build/index.js:53
 msgid "Aa"
 msgstr ""
 
 #. translators: %s: name
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "\"%s\" is already used"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Undone"
 msgstr ""
 
 #. translators: %s: new name
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Renamed to %s"
 msgstr ""
 
 #. translators: %s: item name
 #. translators: %s: class name
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Deleted %s"
 msgstr ""
 
 #. translators: copied text
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Copied %s"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/250.81b7974b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/250.e0746525.js:1
 #: composer-builder/build/editor.js:30
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/index.js:10
 #: new-dashboard/build/index.js:11
 #: new-dashboard/build/index.js:15
@@ -10191,211 +10193,211 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 msgid "Choose a globals export (.json) or a .css file."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "That file has no globals in it."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Could not read that file."
 msgstr ""
 
 #. translators: %s: search text
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Results for \"%s\""
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "From the builder"
 msgstr ""
 
 #. translators: count
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Typography · %d"
 msgstr ""
 
 #. translators: count
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Others · %d"
 msgstr ""
 
 #. translators: search text
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #, js-format
 msgid "Nothing matches \"%s\"."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Theme style"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "A class is a reusable set of CSS rules, for developers."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add a class"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:90
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:27
 msgid "Add class"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "A text style saves a font, size and spacing you can reuse on any text."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add a text style"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add text style"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Delete collection"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Delete collection (and its variables)"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Collection options"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:11
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 msgid "Rename"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Collection name"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "No globals in this collection yet."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add a global"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Other value"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add color"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add value"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/index.js:47
 #: new-dashboard/build/index.js:112
 msgid "Search"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Others"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:77
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/index.js:57
 msgid "All changes saved"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Couldn't save your changes."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "View only — an administrator can change site-wide globals."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/915.91bc60c8.js:4
 #: composer-builder/build/editor.js:33
 #: composer-builder/build/editor.js:78
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:15
 #: new-dashboard/build/index.js:40
 #: new-dashboard/build/index.js:112
 msgid "Canvas"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:46
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:8
 msgid "Search globals"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Text style"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Class"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:30
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:20
 #: new-dashboard/build/857.1b7e4cc8.js:27
 #: new-dashboard/build/857.1b7e4cc8.js:29
@@ -10407,102 +10409,102 @@ msgstr ""
 msgid "Advanced"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "More: import, export, sync"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Import, export, sync"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Import…"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Globals exported"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Export failed"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Sync with Elementor…"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Sync from Bricks…"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Sync from theme.json…"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:87
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:24
 msgid "Close (Esc)"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Affects entire site. Changes to globals are saved site-wide."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/523.4c099262.js:2
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/523.b30d35b4.js:2
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Variables"
 msgstr ""
 
 #. translators: %s: item name
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Added %s"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Unlimited collections are a Pro feature"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Create a new collection"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Add collection"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/523.b30d35b4.js:2
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 msgid "Classes"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:2
-#: composer-builder/build/523.4c099262.js:4
+#: composer-builder/build/9.b9d97a63.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:2
+#: composer-builder/build/523.b30d35b4.js:4
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:94
-#: new-dashboard/build/9.66ea459b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/9.23c8a19a.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:32
 #: new-dashboard/build/index.js:47
@@ -10511,144 +10513,144 @@ msgid "Site"
 msgstr ""
 
 #. translators: count
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Theme style · %d"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 msgid "Sync globals"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Import globals"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Globals replaced"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Globals merged"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:3
 msgid "Import failed."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:94
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:32
 msgid "Loading globals…"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "class"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Close editor"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/index.js:73
 msgid "Group"
 msgstr ""
 
 #. translators: %s: collection name
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #, js-format
 msgid "Moved to %s"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Copy the CSS name"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "The quick brown fox"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "CSS rules"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Copy the class name"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/index.js:11
 #: new-dashboard/build/index.js:15
 #: new-dashboard/build/index.js:19
 msgid "Retry"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "⌘Z to undo"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Ctrl+Z to undo"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Back to globals"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "A globals export (.json) or a .css file. You'll review every change before anything is saved."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Drop a globals file here"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "JSON or CSS · 1 file"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:1
 msgid "Choose file"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Tip: you can also drop a file anywhere on this window."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
+#: composer-builder/build/9.b9d97a63.js:1
 #: composer-builder/build/editor.js:33
-#: new-dashboard/build/9.66ea459b.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:1
 #: new-dashboard/build/index.js:7
 #: new-dashboard/build/index.js:10
@@ -10657,190 +10659,190 @@ msgstr ""
 msgid "New"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Unchanged"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:1
-#: new-dashboard/build/9.66ea459b.js:1
+#: composer-builder/build/9.b9d97a63.js:1
+#: new-dashboard/build/9.23c8a19a.js:1
 msgid "Removed"
 msgstr ""
 
 #. translators: %s: file name. Keep the <b> tags.
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 #, js-format
 msgid "From <b>%s</b> ·"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 msgid "your file"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 msgid "Choose another file"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 msgid "How to apply"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:2
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:2
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:2
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Merge"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
+#: composer-builder/build/9.b9d97a63.js:2
 #: composer-builder/build/editor.js:100
-#: new-dashboard/build/9.66ea459b.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 #: new-dashboard/build/fields-editor.js:1
 #: uichemy-composer/assets/blocks/uichemy-composer/index.js:336
 msgid "Replace"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 msgid "Your globals become exactly what's in the file."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 msgid "Adds and updates from the file. Nothing of yours is removed."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:2
-#: new-dashboard/build/9.66ea459b.js:2
+#: composer-builder/build/9.b9d97a63.js:2
+#: new-dashboard/build/9.23c8a19a.js:2
 msgid "Everything in this file is already in your globals."
 msgstr ""
 
 #. translators: %d: number of the user's own globals that a replace import removes.
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 #, js-format
 msgid "%d of yours will be removed. You can undo right after."
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 #: new-dashboard/build/857.1b7e4cc8.js:3
 msgid "Applying…"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Replace globals"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "No value yet"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Aa Sample text"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Warm café"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "The quick brown fox jumps over the lazy dog"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Give it a value below"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Theme default · e.g. Inter, sans-serif"
 msgstr ""
 
 #. translators: %s: example value
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 #, js-format
 msgid "Theme default · e.g. %s"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Font"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
+#: composer-builder/build/9.b9d97a63.js:3
 #: composer-builder/build/editor.js:52
-#: new-dashboard/build/9.66ea459b.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 #: new-dashboard/build/composer.js:14
 msgid "Inter"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Georgia, serif"
 msgstr ""
 
-#: composer-builder/build/9.f5ecce83.js:3
-#: new-dashboard/build/9.66ea459b.js:3
+#: composer-builder/build/9.b9d97a63.js:3
+#: new-dashboard/build/9.23c8a19a.js:3
 msgid "Fallback fonts"
 msgstr ""
 
 #. translators: %s: section name
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #, js-format
 msgid "Selected section · %s"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Ask in chat about this section"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Copy section"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:6
 msgid "Cut section"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:142
 msgid "Paste below"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:6
 msgid "Duplicate section"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Move section up"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Move section down"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:6
 msgid "Delete section"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/245.f8bd32cd.js:1
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:73
 #: composer-builder/build/editor.js:106
 #: new-dashboard/build/composer.js:32
@@ -10849,24 +10851,24 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/245.f8bd32cd.js:1
 #: composer-builder/build/editor.js:77
 #: composer-builder/build/editor.js:142
 msgid "Redo"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:8
 msgid "Paste section"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:142
 msgid "Site styles"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:135
 #: composer-builder/build/editor.js:140
 #: new-dashboard/build/857.1b7e4cc8.js:16
@@ -10874,26 +10876,26 @@ msgstr ""
 msgid "Revisions"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:35
 #: composer-builder/build/editor.js:140
 msgid "Page settings"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/245.f8bd32cd.js:1
 #: composer-builder/build/editor.js:77
 msgid "Keyboard shortcuts"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:89
 #: composer-builder/build/editor.js:135
 #: new-dashboard/build/composer.js:26
 msgid "Current"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:89
 #: composer-builder/build/editor.js:94
 #: composer-builder/build/editor.js:142
@@ -10904,11 +10906,11 @@ msgstr ""
 msgid "Design"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Developer code"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/915.91bc60c8.js:2
 #: composer-builder/build/editor.js:67
 #: composer-builder/build/editor.js:106
@@ -10922,7 +10924,7 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:8
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:77
@@ -10931,7 +10933,7 @@ msgstr ""
 msgid "Desktop"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:8
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:77
@@ -10939,7 +10941,7 @@ msgstr ""
 msgid "Tablet"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:8
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:77
@@ -10948,11 +10950,11 @@ msgstr ""
 msgid "Mobile"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Panels"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: new-dashboard/build/index.js:19
 #: new-dashboard/build/index.js:25
 #: new-dashboard/build/index.js:57
@@ -10960,35 +10962,35 @@ msgstr ""
 msgid "Pages"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:142
 msgid "AI chat"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Hide left panel"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "Show left panel"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:142
 msgid "CMS"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 msgid "All posts"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:77
 #: composer-builder/build/editor.js:124
 msgid "Add element"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:2
+#: composer-builder/build/226.775a1e46.js:2
 #: composer-builder/build/editor.js:77
 #: composer-builder/build/editor.js:124
 #: composer-builder/build/editor.js:138
@@ -10997,35 +10999,35 @@ msgid "Add section"
 msgstr ""
 
 #. translators: %s: error message
-#: composer-builder/build/226.ede7ffa0.js:3
+#: composer-builder/build/226.775a1e46.js:3
 #, js-format
 msgid "Could not load the library: %s"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:3
+#: composer-builder/build/226.775a1e46.js:3
 msgid "Loading the library…"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:3
+#: composer-builder/build/226.775a1e46.js:3
 msgid "Go to section"
 msgstr ""
 
 #. translators: 1: section position, 2: number of sections
-#: composer-builder/build/226.ede7ffa0.js:4
+#: composer-builder/build/226.775a1e46.js:4
 #: new-dashboard/build/index.js:60
 #, js-format
 msgid "%1$d of %2$d"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:4
+#: composer-builder/build/226.775a1e46.js:4
 msgid "Search commands, elements, sections…"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:4
+#: composer-builder/build/226.775a1e46.js:4
 msgid "No commands match"
 msgstr ""
 
-#: composer-builder/build/226.ede7ffa0.js:4
+#: composer-builder/build/226.775a1e46.js:4
 msgid "Command palette"
 msgstr ""
 
@@ -11050,7 +11052,7 @@ msgid "Selected section"
 msgstr ""
 
 #: composer-builder/build/245.f8bd32cd.js:1
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 #: composer-builder/build/editor.js:78
 #: composer-builder/build/editor.js:94
 #: composer-builder/build/editor.js:142
@@ -11119,570 +11121,570 @@ msgstr ""
 msgid "Section shortcuts act on the selected section."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Head"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Page <head>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Page <body>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Site <head>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Site <body>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Before </head>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Printed in the page head, before the page content."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Before </body>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Printed at the very end of the page."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "placement"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:2
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Format code"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Copy contents"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Select a Composer widget"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Code pane"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
+#: composer-builder/build/250.e0746525.js:1
 #: composer-builder/build/editor.js:30
 #: composer-builder/build/editor.js:33
 #: composer-builder/build/editor.js:44
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/index.js:26
 #: new-dashboard/build/seo-editor.js:20
 msgid "Standard"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Widget HTML / CSS / JS"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Injected on this page only"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Injected on every page"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "HTML"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Buttery-smooth scroll."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Lightweight JS animation engine."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Render After Effects animations as JSON."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Modern Web Animations API library."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "WebGL 3D engine. ES module."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Minimal WebGL library, ~8kb. ES module."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Creative-coding canvas + 3D."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "2D WebGL renderer."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Touch slider. JS + CSS pair."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Swiper stylesheet."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Accessible slider/carousel. JS + CSS pair."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Splide stylesheet."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Animate-on-scroll attrs. JS + CSS pair."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "AOS stylesheet."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Tooltips & popovers. Bundle includes CSS."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Tiny reactive framework."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "HTML-first interactivity."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "2kb date library."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Markdown parser."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Syntax highlighting. JS + CSS pair."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Prism default theme."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Ready-to-use cross-browser CSS animations."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "CSS hover effects (buttons, icons, links)."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Bootstrap grid + components stylesheet."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Cross-browser CSS reset."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Modern CSS reset (post-IE)."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Minimal classless CSS framework."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Classless stylesheet for HTML prototypes."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Just-add-water classless CSS."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Icon library with thousands of vector icons."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Neutral UI sans-serif. Variable weights 100–900."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Google's flagship sans-serif."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Geometric sans, popular for landing pages."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Modern variable sans. Weights 200–800."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Friendly variable sans, great for SaaS."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Low-contrast geometric sans."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Display-friendly variable sans."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Optimised for legibility."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Warm-but-neutral humanist sans."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Geometric sans inspired by urban signage."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Rounded sans, friendly tone."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Elegant display sans."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Optimised for body + UI."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "High-contrast serif. Editorial headlines."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Readable serif for long-form copy."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Well-balanced contemporary serif."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Coding monospace with ligatures."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Monospace with programming ligatures."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Casual handwriting display face."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Injection location"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Inject into"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "before </head>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "styles & preloads"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "before </body>"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "scripts at end"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:29
 msgid "Library"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:5
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:5
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/index.js:45
 #: new-dashboard/build/index.js:60
 #: new-dashboard/build/index.js:73
 msgid "Type"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:5
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:5
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "JavaScript (.js)"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:5
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:1
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:5
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:1
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Stylesheet (.css)"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/index.js:26
 msgid "Version"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Load order"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Defer"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Async"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Run with"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Leave empty to load with the page. A CSS selector holds this file until that element nears the screen."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Load as an ES module"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Apply to"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Every device (default)"
 msgstr ""
 
 #. translators: %s: library name
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 #, js-format
 msgid "Disable %s"
 msgstr ""
 
 #. translators: %s: library name
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 #, js-format
 msgid "Enable %s"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Disable this dependency"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Enable"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Library settings"
 msgstr ""
 
 #. translators: library name
 #. translators: %s: chip label
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:35
-#: new-dashboard/build/715.0f6df232.js:1
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/composer.js:7
 #: new-dashboard/build/fields-editor.js:1
 #: new-dashboard/build/index.js:7
@@ -11693,84 +11695,84 @@ msgstr ""
 msgid "Remove %s"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "library"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Adds a <link> to Google/Bunny Fonts. Font names auto-appear in the Font Family dropdown."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Loads before this scope's code runs."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Custom font"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Custom URL"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Add CSS library"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Add JS library"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Add library"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Add library from"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Catalog"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Search GSAP, Three, Swiper…"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
-#: new-dashboard/build/715.0f6df232.js:1
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
+#: new-dashboard/build/715.a83d37ab.js:1
 msgid "Search libraries"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:1
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/250.e0746525.js:1
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:43
 #: composer-builder/build/editor.js:52
 #: composer-builder/build/editor.js:92
-#: new-dashboard/build/715.0f6df232.js:1
+#: new-dashboard/build/715.a83d37ab.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:3
 #: new-dashboard/build/composer.js:14
 #: new-dashboard/build/composer.js:30
@@ -11782,16 +11784,16 @@ msgid "Clear"
 msgstr ""
 
 #. translators: Keep the <b> tags.
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Adds a pinned CDN asset. Use <b>Custom URL</b> for anything not listed."
 msgstr ""
 
 #. translators: %s: library name
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 #, js-format
 msgid "%s is already added"
 msgstr ""
@@ -11799,143 +11801,143 @@ msgstr ""
 #. translators: %s: library name and version
 #. translators: %s: section name
 #. translators: %s: element name
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
 #: composer-builder/build/editor.js:31
 #: composer-builder/build/editor.js:32
 #: composer-builder/build/editor.js:33
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 #: new-dashboard/build/index.js:73
 #, js-format
 msgid "Add %s"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "FONT"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Font (stylesheet)"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "JavaScript"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Stylesheet"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Already added"
 msgstr ""
 
 #. translators: library name
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 #, js-format
 msgid "Open the %s docs in a new tab"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Name (optional)"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Version (optional)"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Font (Google / Bunny Fonts)"
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "No JS libraries yet. Add GSAP, Three.js, Swiper, or any CDN .js URL."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "No CSS libraries yet. Add a stylesheet, a font, or any CDN .css URL."
 msgstr ""
 
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Library type"
 msgstr ""
 
 #. translators: number of CSS libraries
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 #, js-format
 msgid "CSS · %d"
 msgstr ""
 
 #. translators: number of JS libraries
-#: composer-builder/build/250.81b7974b.js:2
-#: composer-builder/build/523.4c099262.js:6
-#: new-dashboard/build/715.0f6df232.js:2
+#: composer-builder/build/250.e0746525.js:2
+#: composer-builder/build/523.b30d35b4.js:6
+#: new-dashboard/build/715.a83d37ab.js:2
 #, js-format
 msgid "JS · %d"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "No way to write this section from here."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "This animation has no element to trace back to."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Editing needs the Composer front-end bridge, which is not running on this page."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "This animation does not come from a Composer section, so there is nothing here to edit."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "That section has no JavaScript, so there is no animation to tune here."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "This section’s animation is written as fixed numbers, so there is nothing to tune yet. Open its Animation panel and use \"Extract values from the code\" first."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Choose an ease"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:79
 #: new-dashboard/build/857.1b7e4cc8.js:18
 #: new-dashboard/build/857.1b7e4cc8.js:24
@@ -11948,7 +11950,7 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:30
 #: composer-builder/build/editor.js:79
 #: new-dashboard/build/composer.js:16
@@ -11961,98 +11963,98 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "That section's code did not load. Close this and try again."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "That section's code could not be read."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Loading this section's animation…"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "No value here targets this animation."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Hide the other values"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Other values in this section"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "The section's motion block could not be rewritten - check it in the Code tab."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "The section could not be saved."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "No way to write this section from here; reload the page."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Resize timeline"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: composer-builder/build/editor.js:94
 #: new-dashboard/build/composer.js:32
 msgid "Scroll Timeline"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Scroll length"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "That change could not be saved."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "That section's motion block could not be rewritten - check it in the Code tab."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Unnamed section"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Expand timeline"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Collapse timeline"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Close timeline"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/857.1b7e4cc8.js:29
 #: new-dashboard/build/composer.js:32
 #: new-dashboard/build/index.js:55
@@ -12060,47 +12062,47 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Play from here"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Play the timeline from the current scroll position"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Hide values"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Show values"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Scroll the page to where this starts"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Scroll to the start of this animation"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Edit every value"
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "Written as fixed numbers - nothing declared to tune."
 msgstr ""
 
-#: composer-builder/build/383.94a262af.js:1
+#: composer-builder/build/383.169cf3b7.js:1
 #: new-dashboard/build/composer.js:32
 msgid "No scroll-driven animation on this page yet. Animations that run on load are not shown here - this ruler measures scroll distance, and they do not happen along it."
 msgstr ""
@@ -12208,36 +12210,36 @@ msgid "This page has no dynamic content. Select an element in Design and use its
 msgstr ""
 
 #. translators: %s: an HTML closing tag
-#: composer-builder/build/523.4c099262.js:1
-#: composer-builder/build/523.4c099262.js:3
-#: composer-builder/build/523.4c099262.js:4
+#: composer-builder/build/523.b30d35b4.js:1
+#: composer-builder/build/523.b30d35b4.js:3
+#: composer-builder/build/523.b30d35b4.js:4
 #, js-format
 msgid "before %s"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:1
+#: composer-builder/build/523.b30d35b4.js:1
 msgid "View only — an administrator can change site-wide code."
 msgstr ""
 
 #. translators: %d: HTTP status code
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 #, js-format
 msgid "Could not reach the code folder (%d)."
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 msgid "View only — an administrator can change the site's code files."
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 msgid "This file changed somewhere else, so your edit was not saved. It now shows the current version."
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 msgid "Referenced by the page, but not in the folder"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 #: composer-builder/build/editor.js:100
 #: new-dashboard/build/857.1b7e4cc8.js:3
 #: new-dashboard/build/fields-editor.js:1
@@ -12245,138 +12247,138 @@ msgstr ""
 msgid "Select all"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:2
+#: composer-builder/build/523.b30d35b4.js:2
 msgid "Page extra"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:4
+#: composer-builder/build/523.b30d35b4.js:4
 msgid "This file is too large to open in the editor."
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:4
+#: composer-builder/build/523.b30d35b4.js:4
 msgid "This file is referenced by the page but is not in the code folder."
 msgstr ""
 
 #. translators: 1: code language, e.g. CSS, 2: number of sections
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "Edit %1$s · %2$d sections"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:94
 #: new-dashboard/build/composer.js:32
 msgid "Page code"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Code view"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "View only"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Third-party CSS / JS loaded on every page"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Third-party CSS / JS loaded on this page"
 msgstr ""
 
 #. translators: %d: number of assets turned on
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "%d on"
 msgstr ""
 
 #. translators: 1: number of assets turned on, 2: number of assets
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "%1$d of %2$d on"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:94
 #: new-dashboard/build/composer.js:32
 msgid "Site code"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Page extra code"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Code language"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "More code files"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #: composer-builder/build/editor.js:42
 #: new-dashboard/build/composer.js:7
 #: new-dashboard/build/index.js:8
 msgid "Files"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Back to the page HTML"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Close this file"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Search files"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "No file matches “%s”."
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Open files"
 msgstr ""
 
 #. translators: %s: file name
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "Close %s"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Every section on the page, in order"
 msgstr ""
 
 #. translators: %d: number of sections
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "%d section"
 msgid_plural "%d sections"
 msgstr[0] ""
 msgstr[1] ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "Site code could not be saved. If the connection dropped, it is saved again when it is back; keep this page open until then. If this stays, reload the editor."
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "JavaScript syntax error: %s. Publishing is blocked until it is fixed. Your code has not been discarded."
 msgstr ""
 
 #. translators: 1: file name, 2: code language, e.g. CSS
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 #, js-format
 msgid "%1$s · %2$s code editor"
 msgstr ""
 
-#: composer-builder/build/523.4c099262.js:5
+#: composer-builder/build/523.b30d35b4.js:5
 msgid "No file open. Pick one from the list to start editing."
 msgstr ""
 
@@ -15738,28 +15740,18 @@ msgid "Black · 900"
 msgstr ""
 
 #: composer-builder/build/editor.js:46
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "imported"
 msgstr ""
 
 #: composer-builder/build/editor.js:46
-#: new-dashboard/build/715.0f6df232.js:2
+#: new-dashboard/build/715.a83d37ab.js:2
 msgid "Imported from editor"
 msgstr ""
 
 #: composer-builder/build/editor.js:46
 #: new-dashboard/build/composer.js:8
-msgid "You cannot edit site-wide code."
-msgstr ""
-
-#: composer-builder/build/editor.js:46
-#: new-dashboard/build/composer.js:8
-msgid "Site code saving is unavailable. Reload the editor and try again."
-msgstr ""
-
-#: composer-builder/build/editor.js:46
-#: new-dashboard/build/composer.js:8
-msgid "Could not save site-wide code."
+msgid "Could not save the globals."
 msgstr ""
 
 #: composer-builder/build/editor.js:46
@@ -16625,6 +16617,21 @@ msgstr ""
 #: composer-builder/build/editor.js:52
 #: new-dashboard/build/composer.js:14
 msgid "Timing"
+msgstr ""
+
+#: composer-builder/build/editor.js:52
+#: new-dashboard/build/composer.js:14
+msgid "You cannot edit site-wide code."
+msgstr ""
+
+#: composer-builder/build/editor.js:52
+#: new-dashboard/build/composer.js:14
+msgid "Site code saving is unavailable. Reload the editor and try again."
+msgstr ""
+
+#: composer-builder/build/editor.js:52
+#: new-dashboard/build/composer.js:14
+msgid "Could not save site-wide code."
 msgstr ""
 
 #: composer-builder/build/editor.js:52
@@ -28614,6 +28621,18 @@ msgstr ""
 
 #: new-dashboard/build/index.js:30
 msgid "Turn on Custom Fields"
+msgstr ""
+
+#: new-dashboard/build/index.js:30
+msgid "Help people find your site in search"
+msgstr ""
+
+#: new-dashboard/build/index.js:30
+msgid "Set titles, descriptions, sharing previews, schema and sitemaps, so search engines show your pages the way you want."
+msgstr ""
+
+#: new-dashboard/build/index.js:30
+msgid "Turn on SEO"
 msgstr ""
 
 #: new-dashboard/build/index.js:30

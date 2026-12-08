@@ -260,7 +260,10 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			self::push_document( $post->ID, (int) $post->ID !== (int) get_the_ID() );
 			self::$expanding[] = (int) $post->ID;
 			try {
-				return apply_filters( 'the_content', $post->post_content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional WordPress core integration hook (the_content) so post content renders identically to the theme.
+				// Its shortcodes already ran; the document's own shortcode pass must not run
+				// what that pass printed as text.
+				$html = apply_filters( 'the_content', $post->post_content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional WordPress core integration hook (the_content) so post content renders identically to the theme.
+				return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $html ) : $html;
 			} finally {
 				array_pop( self::$expanding );
 				self::pop_document();

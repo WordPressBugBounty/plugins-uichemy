@@ -204,6 +204,7 @@ class UiChemy {
 
 		// Shared HTML renderer + the Gutenberg Composer block (uichemy/composer).
 		// The block class self-instantiates on include and registers on `init`.
+		require_once UICHEMY_PATH . 'includes/class-uichemy-inert-shortcodes.php';
 		require_once UICHEMY_PATH . 'includes/admin/widgets/class-uichemy-woo-tags.php';
 		require_once UICHEMY_PATH . 'includes/admin/widgets/class-uichemy-composer-renderer.php';
 		require_once UICHEMY_PATH . 'includes/blocks/class-uichemy-gutenberg-composer.php';

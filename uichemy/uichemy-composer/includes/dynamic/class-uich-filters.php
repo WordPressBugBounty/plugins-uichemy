@@ -240,7 +240,9 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 				return trim( (string) $v );
 			};
 			$f['nl2br']      = function ( $v ) {
-				return self::mark_raw( nl2br( esc_html( self::strip_marks( $v ) ) ) );
+				// Text, so brackets print as entities, as a plain {{ }} prints them: the page
+				// is run through shortcodes after the template renders.
+				return self::mark_raw( str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), nl2br( esc_html( self::strip_marks( $v ) ) ) ) );
 			};
 			$f['striptags']  = function ( $v ) {
 				return wp_strip_all_tags( (string) $v );
