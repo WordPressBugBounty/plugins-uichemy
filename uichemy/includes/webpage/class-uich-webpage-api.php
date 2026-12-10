@@ -242,16 +242,36 @@ class Uich_Webpage_Api {
 		if ( $response_code >= 400 ) {
 			return new WP_Error(
 				'api_error',
-				sprintf(
-					/* translators: %d: HTTP response code */
-					__( 'API error: %d', 'uichemy' ),
-					$response_code
-				),
+				$response_code >= 500
+					? sprintf(
+						/* translators: %d: HTTP response code */
+						__( 'UiChemy could not answer right now (error %d). Please try again in a minute.', 'uichemy' ),
+						$response_code
+					)
+					: sprintf(
+						/* translators: %d: HTTP response code */
+						__( 'UiChemy could not complete this request (error %d). Please try again.', 'uichemy' ),
+						$response_code
+					),
 				array( 'response' => $response_body )
 			);
 		}
 
-		return json_decode( $response_body, true );
+		// An empty answer stays null, as before. Anything else must be JSON: a
+		// proxy or maintenance page answering 200 used to come back as an empty
+		// 200, and the dashboard showed "Unexpected end of JSON input".
+		if ( '' === trim( (string) $response_body ) ) {
+			return null;
+		}
+		$data = json_decode( $response_body, true );
+		if ( null === $data && JSON_ERROR_NONE !== json_last_error() ) {
+			return new WP_Error(
+				'api_bad_response',
+				__( 'UiChemy answered with something unexpected. Please try again in a minute.', 'uichemy' ),
+				array( 'status' => 502 )
+			);
+		}
+		return $data;
 	}
 
 	/**
@@ -350,7 +370,18 @@ class Uich_Webpage_Api {
 			)
 		);
 
-		// Poll async replacement job status (Elementor/Gutenberg).
+		// Proxy endpoint for project-replacement-uichemy (UiChemy Builder replacement).
+		register_rest_route(
+			'uichemy/v2/webpage',
+			'/project-replacement-uichemy',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'rest_replace_project_uichemy' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		// Poll async replacement job status (Elementor/Gutenberg/UiChemy Builder).
 		register_rest_route(
 			'uichemy/v2/webpage',
 			'/replacement-job/(?P<job_id>[a-zA-Z0-9]+)',
@@ -577,6 +608,8 @@ class Uich_Webpage_Api {
 
 		if ( 'gutenberg' === $job['type'] ) {
 			$response = $this->replace_project_gutenberg( $pid, $cn, $pages );
+		} elseif ( 'uichemy' === $job['type'] ) {
+			$response = $this->replace_project_uichemy( $pid, $cn, $pages );
 		} else {
 			$response = $this->replace_project_elementor( $pid, $cn, $pages );
 		}
@@ -590,6 +623,13 @@ class Uich_Webpage_Api {
 			$job['status'] = 'error';
 			$job['error']  = $response->get_error_message();
 			$data          = $response->get_error_data();
+			// Transport failure (cURL): a plain message for the user, the raw text kept as detail only.
+			if ( 'http_request_failed' === $response->get_error_code() ) {
+				$job['error']        = __( 'Could not reach the UiChemy server. Check your internet connection or firewall and try again.', 'uichemy' );
+				$job['error_detail'] = $response->get_error_message();
+			} elseif ( is_array( $data ) && isset( $data['error_detail'] ) ) {
+				$job['error_detail'] = $data['error_detail'];
+			}
 			if ( is_array( $data ) && isset( $data['response'] ) ) {
 				$job['error_detail'] = $data['response'];
 				$job['error_code']   = $this->upstream_error_code( $data['response'] );
@@ -753,6 +793,56 @@ class Uich_Webpage_Api {
 		}
 
 		$job_id = $this->create_replacement_job( 'gutenberg', $params );
+
+		return new WP_REST_Response(
+			array(
+				'jobId'  => $job_id,
+				'status' => 'pending',
+			),
+			202
+		);
+	}
+
+	/**
+	 * Call project-replacement-uichemy API (UiChemy Builder replacement).
+	 *
+	 * Same request shape as the Elementor and Gutenberg calls. The server answers
+	 * with the same envelope too (downloadUrls buckets, pages, meta); only the
+	 * page files differ: each one is a UiChemy Builder document (sections of
+	 * raw_html / raw_css / raw_js) instead of an Elementor tree or block markup.
+	 *
+	 * @param string $project_id     Project ID.
+	 * @param int    $concept_number Concept number (1-based).
+	 * @param array  $pages_list     List of page names (e.g. ['Home']).
+	 * @return array|WP_Error
+	 */
+	public function replace_project_uichemy( $project_id, $concept_number, $pages_list ) {
+		return $this->request(
+			'/project-replacement-uichemy',
+			'POST',
+			array(
+				'projectId'     => $project_id,
+				'conceptNumber' => (int) $concept_number,
+				'pagesList'     => $pages_list,
+			),
+			self::REPLACEMENT_API_TIMEOUT
+		);
+	}
+
+	/**
+	 * REST API callback: Project replacement (UiChemy Builder).
+	 *
+	 * @param WP_REST_Request $request Full request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function rest_replace_project_uichemy( $request ) {
+		$params = $request->get_json_params();
+		$valid  = $this->validate_replacement_params( $params );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+
+		$job_id = $this->create_replacement_job( 'uichemy', $params );
 
 		return new WP_REST_Response(
 			array(

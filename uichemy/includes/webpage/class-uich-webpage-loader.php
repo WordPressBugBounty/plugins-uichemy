@@ -252,6 +252,10 @@ if ( ! class_exists( 'Uich_Webpage_Loader' ) ) {
 				'isAuthenticated' => $auth->is_authenticated(),
 				'userInfo'        => $auth->get_user_info(),
 				'userId'          => $auth->get_user_id(),
+				// Whether pages can be imported into the UiChemy Builder: it is loaded
+				// and not switched off in Settings (the same check the import runs).
+				'uichemyBuilderReady' => class_exists( 'Uich_CB_Content' )
+					&& ( ! class_exists( 'UiChemy_Builder_Context' ) || UiChemy_Builder_Context::composer_available() ),
 			);
 		}
 	}

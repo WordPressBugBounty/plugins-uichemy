@@ -1185,6 +1185,28 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 		}
 
 		/**
+		 * A slot value is written as a text node, so a bracket a dynamic tag sent as
+		 * an entity (to keep a shortcode in it from running) would print as the
+		 * entity's own characters. It is held as the renderer's bracket placeholder
+		 * instead, which render() turns back into an entity after serialising.
+		 *
+		 * @param string $text Slot value.
+		 * @return string
+		 */
+		private function hold_bracket_entities( $text ) {
+			$text = (string) $text;
+			if ( false === strpos( $text, '&' ) || ! class_exists( 'UiChemy_Composer_Renderer' ) || ! method_exists( 'UiChemy_Composer_Renderer', 'keep_bracket_entities' ) ) {
+				return $text;
+			}
+			$held = preg_replace(
+				array( '/&(?:#0*91|#x0*5b|lsqb|lbrack);/i', '/&(?:#0*93|#x0*5d|rsqb|rbrack);/i' ),
+				array( 'uichlbrk91y', 'uichrbrk93y' ),
+				$text
+			);
+			return null === $held ? $text : $held;
+		}
+
+		/**
 		 * Set an anchor's text (Link Text) without removing element children
 		 * (nested media/blocks). Mirrors the JS setAnchorTextPreservingChildren.
 		 */
@@ -1383,6 +1405,7 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 			} else {
 				$slot_val = isset( $settings[ "slot_{$slot_index}" ] ) ? trim( $settings[ "slot_{$slot_index}" ] ) : '';
 			}
+			$slot_val = $this->hold_bracket_entities( $slot_val );
 			if ( $anchor_wraps_slots ) {
 				// Link Text is the SOLE source for a link-wrapper anchor's own text —
 				// no slot_{i} fallback, so clearing it removes the text. Nested
@@ -2371,13 +2394,13 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 
 				// Use only user-defined classes — no auto-injected modifiers.
 				$li_attr = $item_class ? ' class="' . esc_attr( $item_class ) . '"' : '';
-				$link    = '<a href="' . esc_url( $item->url ) . '">' . esc_html( $item->title ) . '</a>';
+				$link    = '<a href="' . esc_url( $item->url ) . '">' . UiChemy_Inert_Shortcodes::text( esc_html( $item->title ) ) . '</a>';
 
 				$submenu_html = '';
 				if ( $has_children ) {
 					$sub_html = '';
 					foreach ( $sub_items as $sub ) {
-						$sub_link  = '<a href="' . esc_url( $sub->url ) . '">' . esc_html( $sub->title ) . '</a>';
+						$sub_link  = '<a href="' . esc_url( $sub->url ) . '">' . UiChemy_Inert_Shortcodes::text( esc_html( $sub->title ) ) . '</a>';
 						$sub_class = $sub_item_class ? ' class="' . esc_attr( $sub_item_class ) . '"' : '';
 						$sub_html .= '<li' . $sub_class . '>' . $sub_link . '</li>';
 					}
@@ -2519,7 +2542,7 @@ if ( ! class_exists( 'UiChemy_Composer_Widget' ) ) {
 				foreach ( $items as $h ) {
 					$li_class = $is_top_level ? $item_class : $sub_item_class;
 					$li_attr  = $li_class ? ' class="' . esc_attr( $li_class ) . '"' : '';
-					$link     = '<a href="#' . esc_attr( $h['id'] ) . '">' . esc_html( $h['text'] ) . '</a>';
+					$link     = '<a href="#' . UiChemy_Inert_Shortcodes::text( esc_attr( $h['id'] ) ) . '">' . UiChemy_Inert_Shortcodes::text( esc_html( $h['text'] ) ) . '</a>';
 
 					$sub_items    = $has_sub_tpl && isset( $by_parent[ $h['id'] ] ) ? $by_parent[ $h['id'] ] : array();
 					$submenu_html = '';

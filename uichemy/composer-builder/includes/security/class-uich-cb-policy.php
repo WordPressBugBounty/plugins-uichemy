@@ -77,6 +77,25 @@ if ( ! class_exists( 'Uich_CB_Policy' ) ) {
 		}
 
 		/**
+		 * Is this a template the current user is kept out of only because
+		 * editing templates needs `template_capability()`?
+		 *
+		 * `can_edit()` refuses such a post like any other, so the editor and
+		 * REST check this first to say why, instead of calling a header or
+		 * footer a content type the builder cannot edit.
+		 *
+		 * @param int|WP_Post|null $post Post or post ID.
+		 * @return bool
+		 */
+		public static function template_needs_capability( $post = null ) {
+			$post = get_post( $post );
+
+			return $post instanceof WP_Post
+				&& Uich_CB_Post_Types::is_builder_type( $post->post_type )
+				&& ! current_user_can( self::template_capability() );
+		}
+
+		/**
 		 * May the current user take this post live?
 		 *
 		 * @param int $post_id Post ID.
@@ -182,7 +201,20 @@ if ( ! class_exists( 'Uich_CB_Policy' ) ) {
 			}
 
 			if ( ! current_user_can( 'edit_post', $post_id ) ) {
+				// Templates have their own capabilities, so an editor stops
+				// here: say that only an administrator may edit them.
+				if ( is_user_logged_in() && self::template_needs_capability( $post ) ) {
+					return Uich_CB_Rest::error( 'uich_cb_template_forbidden', __( 'Site templates such as the header and footer can only be edited by an administrator.', 'uichemy' ), 403 );
+				}
 				return Uich_CB_Rest::error( 'uich_cb_forbidden', __( 'You are not allowed to edit this page.', 'uichemy' ), rest_authorization_required_code() );
+			}
+
+			if ( ! self::role_allows() ) {
+				return Uich_CB_Rest::error( 'uich_cb_role_no_access', __( 'Your role does not have access to the UiChemy editor.', 'uichemy' ), 403 );
+			}
+
+			if ( self::template_needs_capability( $post ) ) {
+				return Uich_CB_Rest::error( 'uich_cb_template_forbidden', __( 'Site templates such as the header and footer can only be edited by an administrator.', 'uichemy' ), 403 );
 			}
 
 			if ( ! self::can_edit( $post ) ) {

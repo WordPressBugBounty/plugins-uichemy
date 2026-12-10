@@ -68,6 +68,17 @@ if ( ! function_exists( 'uichemy_uninstall_cleanup_site' ) ) {
 		foreach ( array( 'uich_forms_db_version', 'uich_atomic_global_width_class_id', 'uich_nd_sso_cleanup_done', 'uich_webpage_legacy_import_site' ) as $option ) {
 			delete_option( $option );
 		}
+		// The web importer and the Figma importer keep their sign-in, stored project
+		// files, import meta, globals and job lists under their own prefixes (both
+		// ship only in this plugin), as options and as transients.
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE 'uich\_webpage\_%'
+			 OR option_name LIKE 'uich\_figma\_import\_%'
+			 OR option_name LIKE '\_transient\_uich\_webpage\_%'
+			 OR option_name LIKE '\_transient\_timeout\_uich\_webpage\_%'
+			 OR option_name LIKE '\_transient\_uich\_figma\_import\_%'
+			 OR option_name LIKE '\_transient\_timeout\_uich\_figma\_import\_%'"
+		);
 		// SMTP's cached Gmail access token (encrypted) is a transient, not a `uichemy_` option.
 		delete_transient( 'uichemy_smtp_gmail_access' );
 		// Each admin's own MCP context (Settings > MCP) lives on their user.

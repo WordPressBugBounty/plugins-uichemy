@@ -442,17 +442,26 @@ if ( ! class_exists( 'Uich_SEO_Deriver' ) ) {
 		 */
 		public static function clip( $s, $max ) {
 			$s = trim( (string) $s );
-			$len = function_exists( 'mb_strlen' ) ? mb_strlen( $s ) : strlen( $s );
+			$len = function_exists( 'mb_strlen' ) ? mb_strlen( $s, 'UTF-8' ) : strlen( $s );
 			if ( $len <= $max ) {
 				return $s;
 			}
-			$cut = function_exists( 'mb_substr' ) ? mb_substr( $s, 0, $max - 1 ) : substr( $s, 0, $max - 1 );
-			$sp  = function_exists( 'mb_strrpos' ) ? mb_strrpos( $cut, ' ' ) : strrpos( $cut, ' ' );
+			$cut = function_exists( 'mb_substr' ) ? mb_substr( $s, 0, $max - 1, 'UTF-8' ) : substr( $s, 0, $max - 1 );
+			// A whole sentence that fits reads better than a sentence cut mid-way.
+			if ( preg_match( '/^(.*[.!?])(?:\s|$)/us', $cut . ' ', $sm ) ) {
+				$sentence = trim( $sm[1] );
+				$slen     = function_exists( 'mb_strlen' ) ? mb_strlen( $sentence, 'UTF-8' ) : strlen( $sentence );
+				if ( $slen > $max * 0.5 ) {
+					return $sentence;
+				}
+			}
+			$sp  = function_exists( 'mb_strrpos' ) ? mb_strrpos( $cut, ' ', 0, 'UTF-8' ) : strrpos( $cut, ' ' );
 			if ( false !== $sp && $sp > $max * 0.6 ) {
-				$cut = function_exists( 'mb_substr' ) ? mb_substr( $cut, 0, $sp ) : substr( $cut, 0, $sp );
+				$cut = function_exists( 'mb_substr' ) ? mb_substr( $cut, 0, $sp, 'UTF-8' ) : substr( $cut, 0, $sp );
 			}
 			// /u: a byte-wise rtrim() mask would strip the tail bytes of CJK, Cyrillic and emoji.
-			return preg_replace( '/[\s,;:\-–—]+$/u', '', $cut ) . '…';
+			$trimmed = preg_replace( '/[\s,;:\-–—]+$/u', '', $cut );
+			return ( null === $trimmed ? $cut : $trimmed ) . '…';
 		}
 
 		/**

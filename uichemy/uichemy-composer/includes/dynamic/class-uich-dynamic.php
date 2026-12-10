@@ -503,7 +503,10 @@ if ( ! class_exists( 'Uich_Dynamic' ) ) {
 			$was              = self::$next_owner;
 			self::$next_owner = (int) $post_id;
 			try {
-				return (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, so post content renders as the theme renders it.
+				// Its shortcodes already ran; the document's own shortcode pass must not run
+				// what that pass printed as text.
+				$html = (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, so post content renders as the theme renders it.
+				return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $html ) : $html;
 			} finally {
 				self::$next_owner = $was;
 			}

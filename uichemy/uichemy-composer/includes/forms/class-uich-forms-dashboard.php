@@ -99,14 +99,15 @@ if ( ! class_exists( 'Uich_Forms_Dashboard' ) ) {
 		}
 
 		/** A short one-line preview of a submission's field values. */
-		private static function submission_preview( $values ) {
+		private static function submission_preview( $values, $labels = array() ) {
 			$parts = array();
 			foreach ( (array) $values as $k => $v ) {
 				$v = trim( wp_strip_all_tags( (string) $v ) );
 				if ( '' === $v ) {
 					continue;
 				}
-				$parts[] = ( '' !== (string) $k ? $k . ': ' : '' ) . $v;
+				$name    = isset( $labels[ $k ] ) ? $labels[ $k ] : (string) $k;
+				$parts[] = ( '' !== $name ? $name . ': ' : '' ) . $v;
 				if ( count( $parts ) >= 3 ) {
 					break;
 				}
@@ -139,7 +140,7 @@ if ( ! class_exists( 'Uich_Forms_Dashboard' ) ) {
 				'pageUrl'   => $page_url,
 				'editUrl'   => $edit_url,
 				'email'     => self::submission_email( $values ),
-				'preview'   => self::submission_preview( $values ),
+				'preview'   => self::submission_preview( $values, Uich_Forms_DB::get_labels( $item, array_keys( (array) $values ) ) ),
 				'isRead'    => ! empty( $item->is_read ),
 				'createdAt' => $ts ? date_i18n( 'M j, Y g:i a', $ts ) : (string) $item->created_at,
 				'createdTs' => $ts ? (int) $ts : 0,
@@ -226,10 +227,12 @@ if ( ! class_exists( 'Uich_Forms_Dashboard' ) ) {
 			}
 
 			$values = Uich_Forms_DB::get_values( $id );
+			$labels = Uich_Forms_DB::get_labels( $item, array_keys( (array) $values ) );
 			$fields = array();
 			foreach ( (array) $values as $k => $v ) {
 				$fields[] = array(
 					'key'   => (string) $k,
+					'label' => $labels[ (string) $k ],
 					'value' => (string) $v,
 				);
 			}

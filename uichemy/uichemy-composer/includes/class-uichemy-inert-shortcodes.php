@@ -21,12 +21,28 @@ if ( ! class_exists( 'UiChemy_Inert_Shortcodes' ) ) {
 	class UiChemy_Inert_Shortcodes {
 
 		/**
-		 * Every `[` that opens or closes a registered shortcode, printed as `&#91;`.
+		 * `[` as an entity no later filter turns back into a bracket.
 		 *
-		 * It reads the same on the page. WordPress keeps the entity through any
-		 * number of later shortcode passes (it only stores it as `&#091;`). Nothing
-		 * else in the markup changes, so inline scripts and attribute values stay
-		 * as they were printed.
+		 * @var string
+		 */
+		const OPEN = '&#x5B;';
+
+		/**
+		 * `]` as an entity.
+		 *
+		 * @var string
+		 */
+		const CLOSE = '&#x5D;';
+
+		/**
+		 * Every `[` that opens or closes a registered shortcode, printed as `&#x5B;`.
+		 *
+		 * It reads the same on the page. The hex form, because it is the one that
+		 * stays an entity everywhere: wp_kses_post() keeps it, and do_shortcode()
+		 * turns `&#91;` back into a live `[` in output a shortcode printed (a widget
+		 * rendered inside one, as Elementor's element cache does). Nothing else in
+		 * the markup changes, so inline scripts and attribute values stay as they
+		 * were printed.
 		 *
 		 * @param string $html Finished output.
 		 * @return string
@@ -50,11 +66,11 @@ if ( ! class_exists( 'UiChemy_Inert_Shortcodes' ) ) {
 			);
 
 			// Every `[` before a tag name, so `[[gallery]]` and `[/gallery]` are covered too.
-			$out = preg_replace( '/\[(?=\[*\/?(?:' . $names . ')(?![\w-]))/', '&#91;', $html );
+			$out = preg_replace( '/\[(?=\[*\/?(?:' . $names . ')(?![\w-]))/', self::OPEN, $html );
 
 			// If the pattern fails (backtrack limit on a huge page), every bracket is encoded:
 			// text that might run a shortcode is worse than a changed bracket in a script.
-			return null === $out ? str_replace( '[', '&#91;', $html ) : $out;
+			return null === $out ? str_replace( '[', self::OPEN, $html ) : $out;
 		}
 
 		/**
@@ -67,7 +83,7 @@ if ( ! class_exists( 'UiChemy_Inert_Shortcodes' ) ) {
 		 * @return string
 		 */
 		public static function text( $text ) {
-			return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), (string) $text );
+			return str_replace( array( '[', ']' ), array( self::OPEN, self::CLOSE ), (string) $text );
 		}
 	}
 }

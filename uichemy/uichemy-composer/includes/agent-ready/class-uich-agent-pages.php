@@ -264,6 +264,9 @@ if ( ! class_exists( 'Uich_Agent_Pages' ) ) {
 			// Every cookie goes, not only login ones: currency, language, geo or A/B
 			// cookies also change the render, and the result is cached by address only.
 			$_COOKIE = array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- cleared, not read.
+			// The referrer is the visitor's own too (it can carry another site's address or
+			// a token) and the cached file is served to everyone, so the render never sees it.
+			unset( $_SERVER['HTTP_REFERER'] );
 			// Hidden and password-protected posts never appear in agent archives.
 			add_action( 'pre_get_posts', array( __CLASS__, 'agent_query' ) );
 			add_filter( 'determine_current_user', '__return_zero', PHP_INT_MAX );

@@ -42,7 +42,13 @@ if ( ! class_exists( 'Uich_DT_Post_Title' ) ) {
 
 		public function get_value( array $options = array() ) {
 			$id = $this->uich_post_id();
-			return $id ? get_the_title( $id ) : '';
+			if ( ! $id ) {
+				return '';
+			}
+			// WordPress never runs shortcodes in a title; the document's own shortcode
+			// pass must not either.
+			$title = get_the_title( $id );
+			return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $title ) : $title;
 		}
 	}
 }
@@ -81,7 +87,11 @@ if ( ! class_exists( 'Uich_DT_Post_Content' ) ) {
 			}
 
 			$content = get_post_field( 'post_content', $id );
-			return class_exists( 'Uich_Dynamic' ) ? Uich_Dynamic::content_of( (int) $id, (string) $content ) : (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, so post content renders as the theme renders it; judged by this post's author (V-22).
+			if ( class_exists( 'Uich_Dynamic' ) ) {
+				return Uich_Dynamic::content_of( (int) $id, (string) $content );
+			}
+			$html = (string) apply_filters( 'the_content', $content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, so post content renders as the theme renders it; judged by this post's author (V-22).
+			return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $html ) : $html;
 		}
 	}
 }

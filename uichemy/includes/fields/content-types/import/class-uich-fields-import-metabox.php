@@ -52,6 +52,8 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			'file'              => 'file',
 			'file_input'        => 'file',
 			'file_upload'       => 'file',
+			'file_advanced'     => 'file',
+			'plupload_image'    => 'image',
 			'media'             => 'file',
 			'video'             => 'file',
 			'post'              => 'post_object',
@@ -63,6 +65,18 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			'map'               => 'text',
 			'osm'               => 'text',
 		);
+	}
+
+	/**
+	 * Meta Box types that always store a list (one meta row per value), whatever `multiple` says.
+	 *
+	 * Meta Box sets `multiple` on these itself when it normalises the field, so a Builder definition
+	 * usually does not carry the flag, and reading one row kept only the first value.
+	 *
+	 * @return string[]
+	 */
+	public static function list_types() {
+		return array( 'checkbox_list', 'input_list', 'image', 'image_advanced', 'image_upload', 'plupload_image', 'file', 'file_advanced', 'file_upload', 'media', 'video' );
 	}
 
 	/**
@@ -186,25 +200,37 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 
 		$out = array();
 		foreach ( $rows as $p ) {
-			$key = $this->clean_name( $p->post_name );
+			$settings = $this->object_def_settings( $p );
+			// The registered key is settings.slug; post_name is only derived from the title, so a
+			// "qa_gadget" type titled "Gadget" came across as "gadget" and its posts were orphaned.
+			$key = $this->clean_name( ! empty( $settings['slug'] ) && is_string( $settings['slug'] ) ? $settings['slug'] : $p->post_name );
 			if ( '' === $key ) {
 				continue;
 			}
-			$settings = get_post_meta( (int) $p->ID, 'settings', true );
-			$settings = is_array( $settings ) ? $settings : array();
-			$labels   = isset( $settings['labels'] ) && is_array( $settings['labels'] ) ? $settings['labels'] : array();
+			$labels = isset( $settings['labels'] ) && is_array( $settings['labels'] ) ? $settings['labels'] : array();
 
 			$warnings = array();
 			$is_cpt   = ( 'post_type_key' === $key_field );
-			$public   = ! isset( $settings['public'] ) || ! empty( $settings['public'] );
+			$public   = $this->mb_bool( $settings, 'public', true );
 			$show_ui  = $this->mb_bool( $settings, 'show_ui', $public );
+
+			$plural = '';
+			if ( ! empty( $labels['name'] ) && is_string( $labels['name'] ) ) {
+				$plural = $labels['name'];
+			} elseif ( ! empty( $settings['label'] ) && is_string( $settings['label'] ) ) {
+				$plural = $settings['label'];
+			} elseif ( '' !== $p->post_title ) {
+				$plural = $p->post_title;
+			} else {
+				$plural = $key;
+			}
 
 			$data = array(
 				$key_field       => $key,
-				'label'          => '' !== $p->post_title ? $p->post_title : $key,
+				'label'          => $plural,
 				'singular_label' => isset( $labels['singular_name'] ) ? $labels['singular_name'] : $p->post_title,
 				'public'         => $public,
-				'hierarchical'   => ! empty( $settings['hierarchical'] ),
+				'hierarchical'   => $this->mb_bool( $settings, 'hierarchical', false ),
 				'show_ui'        => $show_ui,
 				'description'    => isset( $settings['description'] ) ? (string) $settings['description'] : '',
 			);
@@ -241,7 +267,7 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			$data    = array_merge( $data, $this->map_wp_rewrite( $rewrite, $key, $is_cpt ? 'cpt' : 'taxonomy' ) );
 
 			if ( $is_cpt ) {
-				$data['has_archive'] = ! empty( $settings['has_archive'] );
+				$data['has_archive'] = $this->mb_bool( $settings, 'has_archive', false );
 				$data['supports']    = isset( $settings['supports'] ) ? (array) $settings['supports'] : array();
 				$data['taxonomies']  = isset( $settings['taxonomies'] ) ? (array) $settings['taxonomies'] : array();
 
@@ -299,7 +325,12 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 					}
 				}
 			} else {
-				$data['object_type']       = isset( $settings['post_types'] ) ? (array) $settings['post_types'] : array( 'post' );
+				// MB Custom Post Types names the attached post types `types`; older exports used `post_types`.
+				if ( ! empty( $settings['types'] ) ) {
+					$data['object_type'] = array_values( array_filter( array_map( 'strval', (array) $settings['types'] ) ) );
+				} else {
+					$data['object_type'] = isset( $settings['post_types'] ) ? (array) $settings['post_types'] : array( 'post' );
+				}
 				$data['show_admin_column'] = $this->mb_bool( $settings, 'show_admin_column', false );
 				$data['show_tag_cloud']    = $this->mb_bool( $settings, 'show_tagcloud', $show_ui );
 				if ( isset( $settings['sort'] ) ) {
@@ -349,6 +380,25 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * The settings of one MB Custom Post Types definition.
+	 *
+	 * The plugin registers from the JSON it keeps in post_content; this importer read only a
+	 * `settings` post meta, which that plugin does not write, so every setting fell back to a
+	 * default (a private type came across as public, supports and archive were lost). The meta is
+	 * still read as a fallback, and fills only keys the JSON does not have.
+	 *
+	 * @param object $p Definition post row.
+	 * @return array
+	 */
+	private function object_def_settings( $p ) {
+		$json = json_decode( (string) $p->post_content, true );
+		$json = is_array( $json ) ? $json : array();
+		$meta = get_post_meta( (int) $p->ID, 'settings', true );
+		$meta = is_array( $meta ) ? $meta : array();
+		return $json + $meta;
 	}
 
 	/**
@@ -402,6 +452,10 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 				$key = 'mb_group_' . (int) $g->ID;
 			}
 
+			// Before the array below: map_location() appends to $warnings by reference, and the
+			// array literal copies $warnings when it reaches that key, which lost those warnings.
+			$location = $this->map_location( $settings, $warnings );
+
 			$out[] = array(
 				'source_id' => (int) $g->ID,
 				'warnings'  => $warnings,
@@ -410,7 +464,7 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 					'title'           => $g->post_title,
 					'key'             => $key,
 					'fields'          => $fields,
-					'location_rules'  => $this->map_location( $settings, $warnings ),
+					'location_rules'  => $location,
 					'position'        => isset( $settings['context'] ) && 'side' === $settings['context'] ? 'side' : 'normal',
 					'style'           => isset( $settings['style'] ) ? $settings['style'] : 'default',
 					'label_placement' => isset( $settings['label_placement'] ) ? $settings['label_placement'] : 'top',
@@ -429,9 +483,12 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 	 * @param array  $skipped   Collected skips (by reference).
 	 * @param array  $warnings  Collected warnings (by reference).
 	 * @param string $prefix    Name prefix used when flattening a non-clone group.
+	 * @param array  $path      Meta Box ids from the stored meta key down to this level, for the sub
+	 *                          fields of a non-clone group (stored inside the group's one row).
+	 * @param bool   $in_rows   Whether these are the sub fields of a cloneable group (repeater rows).
 	 * @return array
 	 */
-	private function map_fields( $mb_fields, &$skipped, &$warnings, $prefix = '' ) {
+	private function map_fields( $mb_fields, &$skipped, &$warnings, $prefix = '', $path = array(), $in_rows = false ) {
 		$map    = self::type_map();
 		$skips  = self::skip_reasons();
 		$fields = array();
@@ -472,14 +529,23 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 						'name'   => $prefix . $name,
 						'label'  => $label,
 						'type'   => 'repeater',
-						'fields' => $this->map_fields( $sub_source, $skipped, $warnings ),
+						'fields' => $this->map_fields( $sub_source, $skipped, $warnings, '', array(), true ),
 					);
 					if ( ! empty( $f['max_clone'] ) ) {
 						$field['repeater_max_rows'] = (int) $f['max_clone'];
 					}
+					if ( $path ) {
+						$field['_mb_path'] = array_merge( $path, array( $this->raw_id( $f ) ) );
+					}
 					$fields[] = $field;
+				} elseif ( $in_rows ) {
+					// Inside repeater rows a plain group is one nested map; flattening it here would
+					// name sub fields the row data does not have. Left as it was before.
+					$fields = array_merge( $fields, $this->map_fields( $sub_source, $skipped, $warnings, $prefix . $name . '_', array(), true ) );
 				} else {
-					$fields = array_merge( $fields, $this->map_fields( $sub_source, $skipped, $warnings, $prefix . $name . '_' ) );
+					// A plain group stores ONE meta row under its own id holding every sub value, so
+					// each flattened sub field remembers where in that row its value lives.
+					$fields = array_merge( $fields, $this->map_fields( $sub_source, $skipped, $warnings, $prefix . $name . '_', array_merge( $path, array( $this->raw_id( $f ) ) ) ) );
 				}
 				continue;
 			}
@@ -526,16 +592,67 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 				$field['post_object_post_types'] = (array) $f['post_type'];
 			}
 
-			// Meta Box marks multi-value with `multiple` or `clone` on a non-group field; that is
-			// what makes its values land as several meta rows.
-			if ( ! empty( $f['multiple'] ) || ! empty( $f['clone'] ) ) {
+			$is_list = in_array( $type, self::list_types(), true );
+			$cloned  = ! empty( $f['clone'] );
+
+			if ( $in_rows ) {
+				// Repeater rows carry each sub value inline; the row sanitizer takes them as they are.
+				if ( $is_list && 'checkbox' === $ne_type ) {
+					$field['multiple'] = true;
+				}
+			} elseif ( $cloned && ! $is_list && empty( $f['multiple'] ) && in_array( $ne_type, array( 'text', 'textarea', 'number', 'range', 'email', 'url', 'wysiwyg', 'select', 'radio', 'date', 'datetime', 'time', 'color', 'post_object', 'user', 'image', 'file' ), true ) ) {
+				// A cloned single-value field: every clone is one value of a list. Meta Box keeps them
+				// in ONE serialized row (or one row each with clone_as_multiple), which the single
+				// value read below could not unpack, so the field read as empty.
+				$field = $this->as_list_field( $field, $ne_type, $warnings );
+				$field['_mb_list'] = true;
+			} elseif ( $is_list && in_array( $ne_type, array( 'image', 'file' ), true ) ) {
+				if ( $cloned ) {
+					$warnings[] = sprintf(
+						/* translators: %s: field name */
+						__( '"%s" is a cloned multi-file field; UiChemy has no list of lists, so only the files of the first clone are copied.', 'uichemy' ),
+						$prefix . $name
+					);
+					$field['_mb_first_clone'] = true;
+				}
+				// Several files or images: every one of them, not just the first.
+				$field = $this->as_list_field( $field, $ne_type, $warnings );
+				$field['_mb_list'] = true;
+			} elseif ( $is_list || ! empty( $f['multiple'] ) || $cloned ) {
+				// Meta Box marks multi-value with `multiple` or `clone` on a non-group field (and the
+				// list types always are); that is what makes its values land as several meta rows.
 				$field['_mb_multi'] = true;
+				if ( $is_list && 'checkbox' === $ne_type ) {
+					$field['multiple'] = true;
+				}
+				if ( $cloned && $is_list ) {
+					$warnings[] = sprintf(
+						/* translators: %s: field name */
+						__( '"%s" is a cloned list field; UiChemy has no list of lists, so only the first clone is copied.', 'uichemy' ),
+						$prefix . $name
+					);
+					$field['_mb_first_clone'] = true;
+				}
+			}
+
+			if ( $path ) {
+				$field['_mb_path'] = array_merge( $path, array( $this->raw_id( $f ) ) );
 			}
 
 			$fields[] = $field;
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * A field's Meta Box id as stored (the meta key, or the key inside a group's row).
+	 *
+	 * @param array $f Meta Box field config.
+	 * @return string
+	 */
+	private function raw_id( $f ) {
+		return isset( $f['id'] ) ? (string) $f['id'] : '';
 	}
 
 	/**
@@ -621,6 +738,17 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			return null;
 		}
 
+		// A sub field of a plain (non-cloned) group: its value sits inside the group's one row.
+		if ( ! empty( $field['_mb_path'] ) && is_array( $field['_mb_path'] ) ) {
+			return $this->read_in_group( $field, $object_type, $object_id );
+		}
+
+		// Several files, or the clones of a single-value field: one list, in order.
+		if ( ! empty( $field['_mb_list'] ) ) {
+			$rows = array_map( array( $this, 'decode_stored' ), (array) $this->raw_meta( $object_type, $object_id, $name, false ) );
+			return $this->list_value( $field, $this->unpack_rows( $rows, ! empty( $field['_mb_first_clone'] ) ) );
+		}
+
 		// Multi-value fields are several rows of the same key, not one serialized array.
 		// A cloneable group (Meta Box's repeater) is stored the same way — ONE META ROW PER CLONE —
 		// so without 'repeater' here the single-value read below saw only the first clone and
@@ -639,6 +767,9 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			);
 			if ( ! $rows ) {
 				return null;
+			}
+			if ( ! empty( $field['_mb_first_clone'] ) ) {
+				$rows = $this->unpack_rows( array_map( array( $this, 'decode_stored' ), $rows ), true );
 			}
 
 			if ( 'repeater' === $field['type'] ) {
@@ -661,6 +792,68 @@ class Uich_Fields_Import_MetaBox extends Uich_Fields_Import_Source {
 			return null;
 		}
 		return $this->normalise( $this->decode_stored( $raw ), isset( $field['type'] ) ? $field['type'] : 'text', ! empty( $field['multiple'] ) );
+	}
+
+	/**
+	 * Meta rows of one key as a flat list of values.
+	 *
+	 * Meta Box writes a list either as one row per value or as one serialized row holding the list
+	 * (cloned fields without clone_as_multiple). Both arrive here as the same flat list.
+	 *
+	 * @param array $rows        Decoded meta rows.
+	 * @param bool  $first_clone Rows are clones of a list field: keep only the first clone's list.
+	 * @return array
+	 */
+	private function unpack_rows( $rows, $first_clone = false ) {
+		$rows = array_values(
+			array_filter(
+				(array) $rows,
+				static function ( $v ) {
+					return '' !== $v && null !== $v && array() !== $v;
+				}
+			)
+		);
+		if ( 1 === count( $rows ) && is_array( $rows[0] ) ) {
+			$rows = array_values( $rows[0] );
+		}
+		if ( $first_clone && isset( $rows[0] ) && is_array( $rows[0] ) ) {
+			$rows = array_values( $rows[0] );
+		}
+		return $rows;
+	}
+
+	/**
+	 * Value of a sub field of a plain group, read from the group's single meta row.
+	 *
+	 * @param array  $field       Field descriptor with `_mb_path` ( group id, …, sub id ).
+	 * @param string $object_type post|term|user|comment.
+	 * @param int    $object_id   Object ID.
+	 * @return mixed|null
+	 */
+	private function read_in_group( $field, $object_type, $object_id ) {
+		$path  = array_values( $field['_mb_path'] );
+		$value = $this->decode_stored( $this->raw_meta( $object_type, $object_id, (string) array_shift( $path ), true ) );
+		foreach ( $path as $step ) {
+			if ( ! is_array( $value ) || ! array_key_exists( $step, $value ) ) {
+				return null;
+			}
+			$value = $value[ $step ];
+		}
+		if ( '' === $value || null === $value || array() === $value ) {
+			return null;
+		}
+		$type = isset( $field['type'] ) ? (string) $field['type'] : 'text';
+		if ( 'repeater' === $type && empty( $field['_list_of'] ) ) {
+			$rows = array_values( array_filter( (array) $value, 'is_array' ) );
+			return $rows ? $rows : null;
+		}
+		if ( ! empty( $field['_mb_list'] ) ) {
+			return $this->list_value( $field, $this->unpack_rows( (array) $value, ! empty( $field['_mb_first_clone'] ) ) );
+		}
+		if ( ! empty( $field['_mb_first_clone'] ) && is_array( $value ) && isset( $value[0] ) && is_array( $value[0] ) ) {
+			$value = $value[0];
+		}
+		return $this->normalise( $value, $type, ! empty( $field['multiple'] ) || ! empty( $field['_mb_multi'] ) );
 	}
 
 	/**

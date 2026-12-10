@@ -561,8 +561,9 @@ if ( ! class_exists( 'Uich_Forms_Admin' ) ) {
 											<table class="widefat striped"><tbody>
 											<?php if ( ! empty( $vals ) ) : ?>
 												<?php
+												$labels = Uich_Forms_DB::get_labels( $s, array_keys( $vals ) );
 												foreach ( $vals as $key => $value ) :
-													$label  = ucwords( str_replace( array( '_', '-' ), ' ', $key ) );
+													$label  = $labels[ (string) $key ];
 													$is_msg = ( false !== stripos( $key, 'message' ) || false !== stripos( $key, 'content' ) );
 													?>
 													<tr>
@@ -798,8 +799,10 @@ if ( ! class_exists( 'Uich_Forms_Admin' ) ) {
 					continue;
 				}
 				$vals = Uich_Forms_DB::get_values( $id );
-				foreach ( array_keys( $vals ) as $k ) {
-					$columns[ $k ] = ucwords( str_replace( array( '_', '-' ), ' ', $k ) );
+				foreach ( Uich_Forms_DB::get_labels( $s, array_keys( $vals ) ) as $k => $label ) {
+					if ( ! isset( $columns[ $k ] ) ) {
+						$columns[ $k ] = $label;
+					}
 				}
 				$data[] = array(
 					'id'        => (int) $s->id,

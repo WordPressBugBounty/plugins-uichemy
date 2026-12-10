@@ -330,7 +330,7 @@ class Uich_Fields_Import_Manager {
 		);
 
 		try {
-			$out = self::copy_object_values( $source, $fields, $object_type, (int) $object_id );
+			$out = self::copy_object_values( $source, $fields, $object_type, (int) $object_id, ! isset( $job['args']['overwrite'] ) || ! empty( $job['args']['overwrite'] ) );
 		} catch ( Throwable $e ) {
 			self::record_failure(
 				$job,
@@ -352,6 +352,8 @@ class Uich_Fields_Import_Manager {
 		$job['values']['altered']    = ( isset( $job['values']['altered'] ) ? (int) $job['values']['altered'] : 0 ) + $out['altered'];
 		$job['values']['skipped']   += $out['skipped'];
 		$job['values']['unchanged'] += $out['unchanged'];
+		// Read with a fallback: a job started before this counter existed has no such key.
+		$job['values']['kept']       = ( isset( $job['values']['kept'] ) ? (int) $job['values']['kept'] : 0 ) + $out['kept'];
 		$job['values']['failed']    += $out['failed'];
 		if ( $out['errors'] && count( $job['errors'] ) < 50 ) {
 			$job['errors'] = array_merge( $job['errors'], $out['errors'] );
@@ -457,10 +459,8 @@ class Uich_Fields_Import_Manager {
 			}
 			// Same rebuild the stepper does: the job stores a summary per group, not the fields.
 			$defs = array();
-			foreach ( $source->read_groups() as $g ) {
-				if ( empty( $g['blocked'] ) ) {
-					$defs[ (int) $g['source_id'] ] = $g;
-				}
+			foreach ( self::value_groups( $source ) as $g ) {
+				$defs[ (int) $g['source_id'] ] = $g;
 			}
 
 			$retried   = 0;
@@ -707,7 +707,7 @@ class Uich_Fields_Import_Manager {
 					implode( ', ', $t_orphan )
 				);
 			}
-			$t_info               = self::key_conflict_info( 'taxonomy', $t_key );
+			$t_info               = self::rerun_or_conflict( $slug, (int) $t['source_id'], 'taxonomy', $t_key );
 			$plan['taxonomies'][] = array(
 				'key'               => $t_key,
 				'label'             => isset( $t['data']['label'] ) ? $t['data']['label'] : '',
@@ -722,7 +722,7 @@ class Uich_Fields_Import_Manager {
 		foreach ( $post_types as $p ) {
 			$p_warnings           = isset( $p['warnings'] ) ? (array) $p['warnings'] : array();
 			$p_key                = isset( $p['data']['post_type_key'] ) ? $p['data']['post_type_key'] : '';
-			$p_info               = self::key_conflict_info( 'cpt', $p_key );
+			$p_info               = self::rerun_or_conflict( $slug, (int) $p['source_id'], 'cpt', $p_key );
 			$plan['post_types'][] = array(
 				'key'               => $p_key,
 				'label'             => isset( $p['data']['label'] ) ? $p['data']['label'] : '',
@@ -744,6 +744,20 @@ class Uich_Fields_Import_Manager {
 				);
 				continue;
 			}
+			// Free build: say now which groups and fields need Pro, rather than failing them in the run.
+			$tier = self::free_tier( $g, self::stored_group( $slug, $g ) );
+			if ( '' !== $tier['blocked'] ) {
+				$plan['blocked'][] = array(
+					'key'       => isset( $g['data']['key'] ) ? $g['data']['key'] : '',
+					'title'     => isset( $g['data']['title'] ) ? $g['data']['title'] : '',
+					'reason'    => $tier['blocked'],
+					'needs_pro' => true,
+				);
+				continue;
+			}
+			$g_warnings = array_merge( isset( $g['warnings'] ) ? (array) $g['warnings'] : array(), $tier['notes'] );
+			$g          = $tier['group'];
+
 			$fields               = isset( $g['data']['fields'] ) ? $g['data']['fields'] : array();
 			$objects              = self::count_objects( $source, $g );
 			$plan['value_count'] += $objects * max( 1, count( $fields ) );
@@ -752,10 +766,11 @@ class Uich_Fields_Import_Manager {
 				'title'        => isset( $g['data']['title'] ) ? $g['data']['title'] : '',
 				'field_count'  => count( $fields ),
 				'object_count' => $objects,
-				'skipped'      => isset( $g['skipped'] ) ? $g['skipped'] : array(),
-				'warnings'     => isset( $g['warnings'] ) ? $g['warnings'] : array(),
+				'skipped'      => array_merge( isset( $g['skipped'] ) ? $g['skipped'] : array(), $tier['skipped'] ),
+				'warnings'     => $g_warnings,
+				'needs_pro'    => ( $tier['skipped'] || $tier['notes'] ),
 			);
-			$plan['warnings']     = array_merge( $plan['warnings'], isset( $g['warnings'] ) ? $g['warnings'] : array() );
+			$plan['warnings']     = array_merge( $plan['warnings'], $g_warnings );
 		}
 
 		// A key the source still registers would be registered twice, so the run switches the source off.
@@ -792,7 +807,8 @@ class Uich_Fields_Import_Manager {
 	 *
 	 * @param string $slug Source slug.
 	 * @param array  $args Import options: 'disable_source' (bool) disables the source's definitions
-	 *                     afterwards, 'import_values' (bool) copies values as well as definitions.
+	 *                     afterwards, 'import_values' (bool) copies values as well as definitions,
+	 *                     'overwrite' (bool) replaces values UiChemy already holds.
 	 * @return array|WP_Error
 	 */
 	public static function run( $slug, $args = array() ) {
@@ -812,6 +828,9 @@ class Uich_Fields_Import_Manager {
 				// { cpt: {old:new}, taxonomy: {old:new} } — the dry run's suggested keys, accepted by
 				// the user. Applied to the definition AND to every reference to it.
 				'key_map'        => array(),
+				// On by default, as before 5.10.2: a run copies the source value over what UiChemy
+				// holds. Pass false to keep values already in UiChemy. See copy_object_values().
+				'overwrite'      => true,
 			)
 		);
 		$key_map = self::normalize_key_map( $args['key_map'] );
@@ -839,6 +858,7 @@ class Uich_Fields_Import_Manager {
 				'altered'   => 0,
 				'skipped'   => 0,
 				'unchanged' => 0,
+				'kept'      => 0,
 				'failed'    => 0,
 			),
 			'disabled'   => 0,
@@ -1033,15 +1053,52 @@ class Uich_Fields_Import_Manager {
 
 				// Re-running an import must UPDATE what it created last time, not add a second copy.
 				$existing = self::target_for_item( $slug, (int) $g['source_id'], 'group_fields', $g_key );
+				$current  = $existing ? Uich_Fields_Model_Writer::definition( $existing ) : null;
 				if ( $existing ) {
 					// Never downgrade a group that is already active: the source reads as disabled
 					// after our own "disable source" run, and copying that would switch the group off.
-					$current = Uich_Fields_Model_Writer::definition( $existing );
 					if ( is_array( $current ) && ( ! isset( $current['active'] ) || $current['active'] ) ) {
 						$g['data']['active'] = true;
 					}
 				}
-				$id = $existing ? self::update_group( $existing, $g['data'] ) : self::create_group( $g['data'] );
+
+				// Free build: leave out what only Pro can save, instead of failing the whole group.
+				$tier = self::free_tier( $g, $current );
+				if ( '' !== $tier['blocked'] ) {
+					$report['warnings'][] = sprintf(
+						/* translators: 1: field group title, 2: reason */
+						__( 'Field group "%1$s" was not imported: %2$s', 'uichemy' ),
+						isset( $g['data']['title'] ) ? $g['data']['title'] : $g_key,
+						$tier['blocked']
+					);
+					$report['skipped'][] = array(
+						'kind'          => 'group_fields',
+						'key'           => $g_key,
+						'label'         => isset( $g['data']['title'] ) ? $g['data']['title'] : '',
+						'reason'        => $tier['blocked'],
+						'suggested_key' => '',
+					);
+					continue;
+				}
+				$g                  = $tier['group'];
+				$report['warnings'] = array_merge( $report['warnings'], $tier['notes'] );
+				foreach ( $tier['skipped'] as $tier_skip ) {
+					$report['warnings'][] = sprintf(
+						/* translators: 1: field name, 2: reason */
+						__( 'Field "%1$s" was not imported: %2$s', 'uichemy' ),
+						$tier_skip['field'],
+						$tier_skip['reason']
+					);
+				}
+
+				// The saved copy may keep a field's earlier shape; the value copy below still reads the
+				// source through the adapter's own descriptor, so it works on $g, not on this copy.
+				$save = $g;
+				if ( $existing ) {
+					$report['warnings'] = array_merge( $report['warnings'], self::keep_stored_shapes( $save, $current ) );
+				}
+
+				$id = $existing ? self::update_group( $existing, $save['data'] ) : self::create_group( $save['data'] );
 				if ( is_wp_error( $id ) ) {
 					++$report['groups']['failed'];
 					$report['errors'][] = sprintf( 'group %s: %s', '' !== $g_key ? $g_key : '?', $id->get_error_message() );
@@ -1060,15 +1117,20 @@ class Uich_Fields_Import_Manager {
 
 				// PHASE 4 — values for this group.
 				if ( $args['import_values'] ) {
-					$v                              = self::import_values( $source, $g );
+					$v                              = self::import_values( $source, $g, ! empty( $args['overwrite'] ) );
 					$report['values']['written']   += $v['written'];
 					$report['values']['altered']   += $v['altered'];
 					$report['values']['skipped']   += $v['skipped'];
 					$report['values']['unchanged'] += $v['unchanged'];
+					$report['values']['kept']      += $v['kept'];
 					$report['values']['failed']    += $v['failed'];
 					$report['errors']               = array_merge( $report['errors'], $v['errors'] );
 					$report['warnings']             = array_merge( $report['warnings'], $v['notes'] );
 				}
+			}
+
+			if ( $report['values']['kept'] > 0 ) {
+				$report['warnings'][] = self::kept_notice( $report['values']['kept'] );
 			}
 
 			// PHASE 5 — disable the source, never delete: rollback depends on it.
@@ -1093,16 +1155,18 @@ class Uich_Fields_Import_Manager {
 	/**
 	 * PHASE 4 — walk every object the group applies to and copy its values.
 	 *
-	 * @param Uich_Fields_Import_Source $source   Source adapter.
-	 * @param array                           $group    Group descriptor from read_groups().
-	 * @return array{written:int,skipped:int,unchanged:int,failed:int,errors:string[]}
+	 * @param Uich_Fields_Import_Source $source    Source adapter.
+	 * @param array                     $group     Group descriptor from read_groups().
+	 * @param bool                      $overwrite Replace values UiChemy already holds.
+	 * @return array{written:int,skipped:int,unchanged:int,kept:int,failed:int,errors:string[]}
 	 */
-	private static function import_values( $source, $group ) {
+	private static function import_values( $source, $group, $overwrite = true ) {
 		$out    = array(
 			'written'   => 0,
 			'altered'   => 0,
 			'skipped'   => 0,
 			'unchanged' => 0,
+			'kept'      => 0,
 			'failed'    => 0,
 			'errors'    => array(),
 			'notes'     => array(),
@@ -1115,11 +1179,12 @@ class Uich_Fields_Import_Manager {
 		// Same per-object copy the stepped job uses, so the two paths cannot drift apart.
 		foreach ( self::objects_for( $source, $group ) as $object_type => $ids ) {
 			foreach ( $ids as $object_id ) {
-				$one                  = self::copy_object_values( $source, $fields, $object_type, (int) $object_id );
+				$one                  = self::copy_object_values( $source, $fields, $object_type, (int) $object_id, $overwrite );
 				$out['written']      += $one['written'];
 				$out['altered']      += $one['altered'];
 				$out['skipped']      += $one['skipped'];
 				$out['unchanged']    += $one['unchanged'];
+				$out['kept']         += $one['kept'];
 				$out['failed']       += $one['failed'];
 				if ( $one['errors'] && count( $out['errors'] ) < 20 ) {
 					$out['errors'] = array_slice( array_merge( $out['errors'], $one['errors'] ), 0, 20 );
@@ -1767,6 +1832,14 @@ class Uich_Fields_Import_Manager {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return false;
 		}
+		// An unfinished job holds the run lock for its whole life (finish_job() is the only other place
+		// it comes off). Discarding the job without releasing it left Undo and a new start refused as
+		// "already running" until the lock went stale five minutes later. Released by the job's own
+		// token, so a lock someone else has since taken over is left alone.
+		$job = self::job_status( $slug );
+		if ( is_array( $job ) && empty( $job['finished'] ) && ! empty( $job['lock'] ) ) {
+			self::release_lock( $slug, (string) $job['lock'] );
+		}
 		return delete_option( self::job_key( $slug ) );
 	}
 
@@ -1791,6 +1864,7 @@ class Uich_Fields_Import_Manager {
 			array(
 				'disable_source' => false,
 				'key_map'        => array(),
+				'overwrite'      => true,
 			)
 		);
 
@@ -1827,10 +1901,7 @@ class Uich_Fields_Import_Manager {
 		// Pair each imported group with the Uichemy definition it produced, and total up the work.
 		$groups = array();
 		$total  = 0;
-		foreach ( $source->read_groups() as $g ) {
-			if ( ! empty( $g['blocked'] ) ) {
-				continue;
-			}
+		foreach ( self::value_groups( $source ) as $g ) {
 			$uich_id = self::existing_for_source( $slug, (int) $g['source_id'] );
 			if ( ! $uich_id ) {
 				continue;
@@ -1860,7 +1931,10 @@ class Uich_Fields_Import_Manager {
 			'label'     => $source->label(),
 			'created'   => time(),
 			'updated'   => time(),
-			'args'      => array( 'disable_source' => (bool) $args['disable_source'] ),
+			'args'      => array(
+				'disable_source' => (bool) $args['disable_source'],
+				'overwrite'      => (bool) $args['overwrite'],
+			),
 			'groups'    => $groups,
 			'cursor'    => array(
 				'g'      => 0,
@@ -1879,6 +1953,7 @@ class Uich_Fields_Import_Manager {
 				'altered'   => 0,
 				'skipped'   => 0,
 				'unchanged' => 0,
+				'kept'      => 0,
 				'failed'    => 0,
 			),
 			'migrated'  => $report['migrated'],
@@ -1956,10 +2031,8 @@ class Uich_Fields_Import_Manager {
 		// Group definitions are re-read per step rather than stored in the job: the option would carry every field of
 		// every group, and stale field config would write mis-sanitized values.
 		$defs = array();
-		foreach ( $source->read_groups() as $g ) {
-			if ( empty( $g['blocked'] ) ) {
-				$defs[ (int) $g['source_id'] ] = $g;
-			}
+		foreach ( self::value_groups( $source ) as $g ) {
+			$defs[ (int) $g['source_id'] ] = $g;
 		}
 
 		while ( $budget > 0 ) {
@@ -2015,10 +2088,8 @@ class Uich_Fields_Import_Manager {
 			if ( $due ) {
 				$job['finished'] = false;
 				$defs_by_id      = array();
-				foreach ( $source->read_groups() as $g ) {
-					if ( empty( $g['blocked'] ) ) {
-						$defs_by_id[ (int) $g['source_id'] ] = $g;
-					}
+				foreach ( self::value_groups( $source ) as $g ) {
+					$defs_by_id[ (int) $g['source_id'] ] = $g;
 				}
 				$rows = array();
 				foreach ( (array) $job['groups'] as $r ) {
@@ -2064,6 +2135,9 @@ class Uich_Fields_Import_Manager {
 	 * @return array
 	 */
 	private static function finish_job( $source, $job ) {
+		if ( ! empty( $job['values']['kept'] ) ) {
+			$job['warnings'][] = self::kept_notice( (int) $job['values']['kept'] );
+		}
 		if ( ! empty( $job['args']['disable_source'] ) ) {
 			if ( empty( $job['errors'] ) ) {
 				$job['disabled'] = self::disable_tracked( $source, $job['migrated'] );
@@ -2091,17 +2165,19 @@ class Uich_Fields_Import_Manager {
 	 * single-request importer — see import_values() for why a false return has to be re-read.
 	 *
 	 * @param Uich_Fields_Import_Source $source      Source adapter.
-	 * @param array                           $fields      Group fields.
-	 * @param string                          $object_type post|term|user|comment.
-	 * @param int                             $object_id   Object ID.
-	 * @return array{written:int,skipped:int,unchanged:int,failed:int,errors:string[]}
+	 * @param array                     $fields      Group fields.
+	 * @param string                    $object_type post|term|user|comment.
+	 * @param int                       $object_id   Object ID.
+	 * @param bool                      $overwrite   Replace a value UiChemy already holds.
+	 * @return array{written:int,skipped:int,unchanged:int,kept:int,failed:int,errors:string[]}
 	 */
-	private static function copy_object_values( $source, $fields, $object_type, $object_id ) {
+	private static function copy_object_values( $source, $fields, $object_type, $object_id, $overwrite = true ) {
 		$out     = array(
 			'written'   => 0,
 			'altered'   => 0,
 			'skipped'   => 0,
 			'unchanged' => 0,
+			'kept'      => 0,
 			'failed'    => 0,
 			'errors'    => array(),
 			'notes'     => array(),
@@ -2120,6 +2196,13 @@ class Uich_Fields_Import_Manager {
 			// Where the write will land. No target means no ACTIVE group takes this field, which is a
 			// definition problem and says nothing about the value.
 			$target = self::value_target( $field, $object_type, (int) $object_id );
+			if ( ! $target && function_exists( 'uich_fields_type_allowed' ) && ! uich_fields_type_allowed( isset( $field['type'] ) ? (string) $field['type'] : '' ) ) {
+				// A Pro-only field this Free build left out of the group on purpose (see free_tier()),
+				// already reported in the plan. Not a failure, or one such field would keep the source
+				// switched on for the whole migration.
+				++$out['skipped'];
+				continue;
+			}
 			if ( ! $target ) {
 				++$out['failed'];
 				$out['errors'][] = sprintf(
@@ -2132,10 +2215,29 @@ class Uich_Fields_Import_Manager {
 				);
 				continue;
 			}
-			self::backup( $source->slug(), $target );
+			$value = self::fit_value_to_target( $value, $field, $target['info']['field'] );
+			if ( null === $value ) {
+				++$out['skipped'];
+				continue;
+			}
 
 			$had  = metadata_exists( $target['type'], $target['id'], $target['meta_key'] );
 			$prev = $had ? get_metadata( $target['type'], $target['id'], $target['meta_key'], true ) : null;
+
+			// UiChemy already holds a value here: from an earlier run, or edited in UiChemy since.
+			// The two cannot be told apart, and replacing an edit with the older source value loses
+			// work, so it is kept when the run was started with "overwrite" off. An empty stored
+			// value is not an edit worth keeping.
+			if ( $had && ! $overwrite && ! self::is_blank_value( $prev ) ) {
+				if ( self::same_value( $prev, $value ) ) {
+					++$out['unchanged'];
+				} else {
+					++$out['kept'];
+				}
+				continue;
+			}
+
+			self::backup( $source->slug(), $target );
 
 			// The one write path: routes through sanitize_value_for_field().
 			$ok  = uich_save_field_value( $field['name'], $value, $context );
@@ -2181,6 +2283,62 @@ class Uich_Fields_Import_Manager {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Whether a stored value counts as empty, so a run may fill it without overwrite.
+	 *
+	 * @param mixed $value Stored value.
+	 * @return bool
+	 */
+	private static function is_blank_value( $value ) {
+		return null === $value || '' === $value || array() === $value;
+	}
+
+	/**
+	 * The result-screen line for values a run left alone because UiChemy already had them.
+	 *
+	 * @param int $kept How many.
+	 * @return string
+	 */
+	private static function kept_notice( $kept ) {
+		return sprintf(
+			/* translators: %d: number of values */
+			_n(
+				'%d value already had a different value in UiChemy and was kept. Run the migration again with "Overwrite values already in UiChemy" switched on to replace it with the source value.',
+				'%d values already had a different value in UiChemy and were kept. Run the migration again with "Overwrite values already in UiChemy" switched on to replace them with the source values.',
+				(int) $kept,
+				'uichemy'
+			),
+			(int) $kept
+		);
+	}
+
+	/**
+	 * Fit a source value to the field it actually lands in, when the two shapes differ.
+	 *
+	 * The adapters turn a multi-value source field (several files, cloned text) into a repeater of
+	 * one sub field. A group imported before that keeps its single field on a re-run (see
+	 * keep_stored_shapes()), so the list is cut back to its first item instead of being refused.
+	 *
+	 * @param mixed $value  Value read from the source.
+	 * @param array $field  Source field descriptor.
+	 * @param mixed $target Field config the value is written to.
+	 * @return mixed Null when nothing usable is left.
+	 */
+	private static function fit_value_to_target( $value, $field, $target ) {
+		$from = isset( $field['type'] ) ? (string) $field['type'] : '';
+		$to   = ( is_array( $target ) && isset( $target['type'] ) ) ? (string) $target['type'] : $from;
+		if ( 'repeater' !== $from || 'repeater' === $to || empty( $field['_list_of'] ) || ! is_array( $value ) ) {
+			return $value;
+		}
+		$sub = (string) $field['_list_of'];
+		foreach ( $value as $row ) {
+			if ( is_array( $row ) && isset( $row[ $sub ] ) && '' !== $row[ $sub ] && null !== $row[ $sub ] ) {
+				return $row[ $sub ];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -2271,6 +2429,192 @@ class Uich_Fields_Import_Manager {
 	}
 
 	/**
+	 * The source's groups as their values get copied: importable ones only, each cut to what this
+	 * build saved for it (see free_tier()).
+	 *
+	 * The value phase re-reads the source on every step, so it has to make the same cut the
+	 * definition phase made, or every left-out field would be counted as a failed value.
+	 *
+	 * @param Uich_Fields_Import_Source $source Source adapter.
+	 * @return array[]
+	 */
+	private static function value_groups( $source ) {
+		$out = array();
+		foreach ( $source->read_groups() as $g ) {
+			if ( ! empty( $g['blocked'] ) ) {
+				continue;
+			}
+			$tier = self::free_tier( $g, self::stored_group( $source->slug(), $g ) );
+			if ( '' !== $tier['blocked'] ) {
+				continue;
+			}
+			$out[] = $tier['group'];
+		}
+		return $out;
+	}
+
+	/**
+	 * The UiChemy definition an earlier run made from this source group, if any.
+	 *
+	 * @param string $slug Source slug.
+	 * @param array  $g    Group descriptor from read_groups().
+	 * @return array|null
+	 */
+	private static function stored_group( $slug, $g ) {
+		$id = self::target_for_item( $slug, isset( $g['source_id'] ) ? (int) $g['source_id'] : 0, 'group_fields', isset( $g['data']['key'] ) ? $g['data']['key'] : '' );
+		if ( ! $id ) {
+			return null;
+		}
+		$def = Uich_Fields_Model_Writer::definition( $id );
+		return is_array( $def ) ? $def : null;
+	}
+
+	/**
+	 * On a Free build, cut a group down to what Free can save, instead of letting the save refuse it.
+	 *
+	 * The group save refuses the WHOLE group for one Pro field type, one conditional rule or one
+	 * Pro location param, so a large group failed for a single field and the run then kept the
+	 * source switched on. What is already stored passes, as it does on a normal save, so a re-run
+	 * on a downgraded site never strips what an earlier Pro run imported.
+	 *
+	 * - A Pro location param blocks the group: dropping the rule would show it in the wrong places.
+	 * - A Pro field type is left out; its values stay in the source plugin.
+	 * - Conditional logic is left out; the field then always shows, so nothing is hidden.
+	 *
+	 * @param array      $g      Group descriptor from read_groups().
+	 * @param array|null $stored Definition an earlier run stored for it.
+	 * @return array{group:array, skipped:array, notes:string[], blocked:string}
+	 */
+	private static function free_tier( $g, $stored ) {
+		$out = array(
+			'group'   => $g,
+			'skipped' => array(),
+			'notes'   => array(),
+			'blocked' => '',
+		);
+		if ( ! function_exists( 'uich_fields_is_pro' ) || uich_fields_is_pro() ) {
+			return $out;
+		}
+		$stored = is_array( $stored ) ? $stored : array();
+
+		$rules      = isset( $g['data']['location_rules'] ) ? $g['data']['location_rules'] : array();
+		$new_params = array_keys(
+			array_diff_key(
+				uich_fields_pro_location_params_in_rules( $rules ),
+				uich_fields_pro_location_params_in_rules( isset( $stored['location_rules'] ) ? $stored['location_rules'] : array() )
+			)
+		);
+		if ( $new_params ) {
+			$out['blocked'] = sprintf(
+				/* translators: %s: comma-separated location rule names, e.g. post_category */
+				__( 'its location uses %s, which needs UiChemy Pro. The group stays active in the source plugin; activate UiChemy Pro and run the migration again to bring it across.', 'uichemy' ),
+				implode( ', ', $new_params )
+			);
+			return $out;
+		}
+
+		$fields       = isset( $g['data']['fields'] ) && is_array( $g['data']['fields'] ) ? $g['data']['fields'] : array();
+		$stored_f     = isset( $stored['fields'] ) && is_array( $stored['fields'] ) ? $stored['fields'] : array();
+		$stored_types = uich_fields_pro_types_in_tree( $stored_f );
+		$stored_logic = uich_fields_conditional_logic_in_tree( $stored_f );
+		$keep         = array();
+		foreach ( $fields as $f ) {
+			$name = is_array( $f ) && isset( $f['name'] ) ? (string) $f['name'] : '';
+			$type = is_array( $f ) && isset( $f['type'] ) ? (string) $f['type'] : '';
+			if ( '' !== $type && uich_fields_type_is_pro( $type ) && ! ( isset( $stored_types[ $name ] ) && $stored_types[ $name ] === $type ) ) {
+				$out['skipped'][] = array(
+					'field'  => $name,
+					'type'   => $type,
+					'reason' => __( 'This field type needs UiChemy Pro, so the field is left out. Its values stay in the source plugin.', 'uichemy' ),
+				);
+				continue;
+			}
+			$keep[] = is_array( $f ) ? self::strip_new_logic( $f, $name, $stored_logic, $out['notes'] ) : $f;
+		}
+		if ( $fields && ! $keep ) {
+			$out['blocked'] = __( 'every field in it needs UiChemy Pro. The group stays active in the source plugin; activate UiChemy Pro and run the migration again to bring it across.', 'uichemy' );
+			return $out;
+		}
+		$out['group']['data']['fields'] = $keep;
+		return $out;
+	}
+
+	/**
+	 * Remove conditional logic that a Free build may not add, from a field and its sub fields.
+	 *
+	 * @param array    $field  Field config.
+	 * @param string   $path   Dotted path, as uich_fields_conditional_logic_in_tree() names it.
+	 * @param string[] $stored Paths that already carry logic in the stored definition.
+	 * @param string[] $notes  Collected notes (by reference).
+	 * @return array
+	 */
+	private static function strip_new_logic( $field, $path, $stored, &$notes ) {
+		if ( uich_fields_field_has_conditional_logic( $field ) && ! in_array( $path, $stored, true ) ) {
+			unset( $field['conditional_logic_enabled'], $field['conditional_logic'] );
+			$notes[] = sprintf(
+				/* translators: %s: field name */
+				__( '"%s": its conditions need UiChemy Pro and were left out, so the field always shows.', 'uichemy' ),
+				$path
+			);
+		}
+		if ( isset( $field['fields'] ) && is_array( $field['fields'] ) ) {
+			foreach ( $field['fields'] as $i => $sub ) {
+				if ( is_array( $sub ) ) {
+					$sub_name             = isset( $sub['name'] ) && '' !== (string) $sub['name'] ? (string) $sub['name'] : (string) $i;
+					$field['fields'][ $i ] = self::strip_new_logic( $sub, $path . '.' . $sub_name, $stored, $notes );
+				}
+			}
+		}
+		return $field;
+	}
+
+	/**
+	 * On a re-run, keep a field's stored shape when the importer would now switch it between a single
+	 * value and a list (a repeater).
+	 *
+	 * Newer importers bring multi-file and cloned source fields across as a repeater, where older
+	 * ones made a single field. Switching a field that already holds values would leave every stored
+	 * value unreadable, so the stored field wins and the value copy cuts the list to one item (see
+	 * fit_value_to_target()). Delete the group in UiChemy and run again to get the new shape.
+	 *
+	 * @param array $g       Group descriptor (by reference); its fields are adjusted.
+	 * @param mixed $current Definition currently stored.
+	 * @return string[] Warnings.
+	 */
+	private static function keep_stored_shapes( &$g, $current ) {
+		$notes = array();
+		if ( ! is_array( $current ) || empty( $current['fields'] ) || ! is_array( $current['fields'] ) || empty( $g['data']['fields'] ) ) {
+			return $notes;
+		}
+		$stored = array();
+		foreach ( $current['fields'] as $f ) {
+			if ( is_array( $f ) && ! empty( $f['name'] ) ) {
+				$stored[ (string) $f['name'] ] = $f;
+			}
+		}
+		foreach ( $g['data']['fields'] as $i => $f ) {
+			$name = is_array( $f ) && isset( $f['name'] ) ? (string) $f['name'] : '';
+			if ( '' === $name || ! isset( $stored[ $name ]['type'], $f['type'] ) ) {
+				continue;
+			}
+			$was = (string) $stored[ $name ]['type'];
+			$now = (string) $f['type'];
+			if ( $was === $now || ( 'repeater' !== $was && 'repeater' !== $now ) ) {
+				continue;
+			}
+			$g['data']['fields'][ $i ] = $stored[ $name ];
+			$notes[]                   = sprintf(
+				/* translators: 1: field name, 2: field type kept, 3: field type the source now maps to */
+				__( '"%1$s" was kept as a %2$s field, as an earlier migration created it, instead of becoming a %3$s: changing it would make its stored values unreadable. Only one value per item is copied into it.', 'uichemy' ),
+				$name,
+				$was,
+				$now
+			);
+		}
+		return $notes;
+	}
+
+	/**
 	 * Objects a group applies to.
 	 *
 	 * @param Uich_Fields_Import_Source $source Source adapter.
@@ -2297,6 +2641,29 @@ class Uich_Fields_Import_Manager {
 			$n += count( $ids );
 		}
 		return $n;
+	}
+
+	/**
+	 * Key conflict for the dry run, except for a definition an earlier run of this source created.
+	 *
+	 * The run updates that definition in place (target_for_item()), so reporting its key as taken
+	 * told a re-run that it "cannot be created under its current key" when nothing was wrong.
+	 *
+	 * @param string $slug      Source slug.
+	 * @param int    $source_id Source definition id.
+	 * @param string $kind      cpt | taxonomy.
+	 * @param string $key       Definition key.
+	 * @return array Same shape as key_conflict_info().
+	 */
+	private static function rerun_or_conflict( $slug, $source_id, $kind, $key ) {
+		if ( '' !== (string) $key && self::target_for_item( $slug, (int) $source_id, 'taxonomy' === $kind ? 'tax' : 'cpt', (string) $key ) ) {
+			return array(
+				'reason'        => '',
+				'suggested_key' => '',
+				'code'          => 'update',
+			);
+		}
+		return self::key_conflict_info( $kind, $key );
 	}
 
 	/**

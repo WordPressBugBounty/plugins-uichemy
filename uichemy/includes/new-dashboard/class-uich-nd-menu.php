@@ -22,7 +22,9 @@ if ( ! class_exists( 'Uich_ND_Menu' ) ) {
 
 			// Send old bookmarks / external links from the legacy
 			// `uichemy-welcome` slug to the new `uichemy` page.
-			add_action( 'admin_init', array( __CLASS__, 'redirect_legacy_slug' ) );
+			// On admin_menu, before WordPress checks the page: an unregistered slug
+			// stops with "not allowed" right after admin_menu, before admin_init.
+			add_action( 'admin_menu', array( __CLASS__, 'redirect_legacy_slug' ), 0 );
 
 			// First-time activation: bounce straight to the dashboard so the
 			// onboarding wizard shows immediately instead of leaving the admin

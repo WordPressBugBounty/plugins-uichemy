@@ -799,9 +799,12 @@ if ( ! class_exists( 'Uich_Twig_Runtime' ) ) {
 				// and the like are filtered like the author's own HTML. The template's static
 				// markup is left as stored - it already went through kses when it was saved.
 				if ( class_exists( 'Uich_Dynamic' ) && method_exists( 'Uich_Dynamic', 'is_untrusted' ) && Uich_Dynamic::is_untrusted() ) {
-					return wp_kses_post( $html );
+					$html = wp_kses_post( $html );
 				}
-				return $html;
+				// Raw output is finished markup (a title, a field, the result of
+				// |shortcodes): the page's own shortcode pass must not run what it
+				// prints. To run a shortcode, a template uses |shortcodes.
+				return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $html ) : $html;
 			}
 			// A marker inside a longer string ('Price: ' ~ price_html) is not raw
 			// output; its NUL bytes must still never reach the page.
@@ -810,7 +813,7 @@ if ( ! class_exists( 'Uich_Twig_Runtime' ) ) {
 			// request value, a comment) must show as text, never run as a shortcode.
 			return str_replace(
 				array( '[', ']' ),
-				array( '&#91;', '&#93;' ),
+				array( '&#x5B;', '&#x5D;' ),
 				esc_html( class_exists( 'Uich_Filters' ) ? Uich_Filters::strip_marks( $v ) : (string) $v )
 			);
 		}

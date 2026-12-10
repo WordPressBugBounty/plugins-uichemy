@@ -23,6 +23,14 @@ defined( 'ABSPATH' ) || exit;
 class Uich_Webpage_Import {
 
 	/**
+	 * SKUs this product batch could not keep.
+	 *
+	 * @var string[]
+	 */
+	protected $woo_sku_warnings = array();
+
+
+	/**
 	 * Why the last ensure_plugin_active_generic() call failed, so the REST layer
 	 * can tell the user instead of the bare "Plugin installation failed."
 	 *
@@ -115,11 +123,33 @@ class Uich_Webpage_Import {
 	const OPTION_LIVE_JOBS = 'uich_webpage_live_import_jobs';
 
 	/**
+	 * Index of every import job transient created (job id => created time), so
+	 * finished or expired job transients can be swept on the next job creation.
+	 */
+	const OPTION_JOB_INDEX = 'uich_webpage_import_job_index';
+
+	/**
+	 * How long a finished job stays pollable before it is deleted.
+	 */
+	const FINISHED_JOB_TTL = 3600; // one hour, as before: a client that slept a while can still read the result.
+
+	/**
 	 * Post meta set on every post, product and template an import creates or
 	 * takes over. A re-import only updates, archives or republishes posts that
 	 * carry it.
 	 */
 	const META_IMPORTED = '_uich_webpage_imported';
+
+	/**
+	 * Post meta: the import run (its import meta `importedAt`) that last created
+	 * or updated the post.
+	 */
+	const META_IMPORT_RUN = '_uich_webpage_import_run';
+
+	/**
+	 * post_modified_gmt of an imported page as the last import left it.
+	 */
+	const META_IMPORT_BASELINE = '_uich_webpage_import_baseline';
 
 	/**
 	 * Post meta: the catalogue identity (SKU or slug) an imported product or
@@ -434,6 +464,17 @@ class Uich_Webpage_Import {
 	 * Register REST API routes.
 	 */
 	public function register_rest_routes() {
+		// Before a re-import without Reset: which imported pages were edited since.
+		register_rest_route(
+			'uichemy/v2/webpage',
+			'/edited-pages',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'rest_edited_pages' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
 		register_rest_route(
 			'uichemy/v2/webpage',
 			'/import-replacement',
@@ -825,11 +866,28 @@ class Uich_Webpage_Import {
 			);
 		}
 
+		// Optional page names ("Shop", "Cart"): the import installs WooCommerce for these.
+		$page_names = array();
+		foreach ( array( 'pages', 'pagesList' ) as $pages_key ) {
+			if ( isset( $params[ $pages_key ] ) && is_array( $params[ $pages_key ] ) ) {
+				foreach ( $params[ $pages_key ] as $page_name ) {
+					if ( is_string( $page_name ) ) {
+						$page_names[] = sanitize_text_field( $page_name );
+					} elseif ( is_array( $page_name ) && isset( $page_name['name'] ) && is_string( $page_name['name'] ) ) {
+						$page_names[] = sanitize_text_field( $page_name['name'] );
+					}
+				}
+			}
+		}
+		$requires_woocommerce = $this->filenames_require_woocommerce( $page_names );
+
 		return new WP_REST_Response(
 			array(
-				'success' => true,
-				'theme'   => $theme_result,
-				'plugins' => $plugins_result,
+				'success'              => true,
+				'theme'                => $theme_result,
+				'plugins'              => $plugins_result,
+				'requires_woocommerce' => $requires_woocommerce,
+				'woocommerce_status'   => $requires_woocommerce ? ( class_exists( 'WooCommerce' ) ? 'active' : 'will_install' ) : 'not_needed',
 			)
 		);
 	}
@@ -2077,7 +2135,13 @@ class Uich_Webpage_Import {
 			'result'     => null,
 			'error'      => null,
 		);
+		$this->sweep_import_job_transients();
 		set_transient( self::IMPORT_JOB_PREFIX . $job_id, $job, HOUR_IN_SECONDS );
+
+		$index = get_option( self::OPTION_JOB_INDEX, array() );
+		$index = is_array( $index ) ? $index : array();
+		$index[ $job_id ] = time();
+		update_option( self::OPTION_JOB_INDEX, $index, false );
 
 		$live = get_option( self::OPTION_LIVE_JOBS, array() );
 		$live = is_array( $live ) ? $live : array();
@@ -2089,6 +2153,53 @@ class Uich_Webpage_Import {
 			'secret' => $secret,
 		);
 		return $job_id;
+	}
+
+	/**
+	 * Delete import job transients that are finished (and past their polling
+	 * window), stalled, or already expired, and prune them from the job index.
+	 *
+	 * The first run on a site without an index also sweeps finished job
+	 * transients left by older versions that never tracked them.
+	 *
+	 * @return void
+	 */
+	protected function sweep_import_job_transients() {
+		global $wpdb;
+
+		$index = get_option( self::OPTION_JOB_INDEX, null );
+		if ( ! is_array( $index ) ) {
+			$index  = array();
+			$prefix = '_transient_' . self::IMPORT_JOB_PREFIX;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time discovery of legacy job transients; no API lists transients by prefix.
+			$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500", $wpdb->esc_like( $prefix ) . '%' ) );
+			foreach ( (array) $names as $name ) {
+				$index[ substr( $name, strlen( $prefix ) ) ] = 0;
+			}
+		}
+
+		$now  = time();
+		$keep = array();
+		foreach ( $index as $job_id => $created ) {
+			$job_id = (string) $job_id;
+			if ( '' === $job_id || ! preg_match( '/^[A-Za-z0-9]+$/', $job_id ) ) {
+				continue;
+			}
+			$job = get_transient( self::IMPORT_JOB_PREFIX . $job_id );
+			if ( ! is_array( $job ) ) {
+				continue;
+			}
+			$status = isset( $job['status'] ) ? $job['status'] : '';
+			$last   = isset( $job['updated'] ) ? (int) $job['updated'] : ( isset( $job['created'] ) ? (int) $job['created'] : 0 );
+			$done   = in_array( $status, array( 'complete', 'error' ), true ) && ( $now - $last ) > self::FINISHED_JOB_TTL;
+			$stale  = ( $now - $last ) > HOUR_IN_SECONDS;
+			if ( $done || $stale ) {
+				delete_transient( self::IMPORT_JOB_PREFIX . $job_id );
+				continue;
+			}
+			$keep[ $job_id ] = (int) $created;
+		}
+		update_option( self::OPTION_JOB_INDEX, $keep, false );
 	}
 
 	/**
@@ -2209,7 +2320,11 @@ class Uich_Webpage_Import {
 			$job['status'] = 'complete';
 			$job['result'] = $result;
 		}
-		set_transient( $key, $job, HOUR_IN_SECONDS );
+		// The secret and the request params (download URLs) are only needed to
+		// run the job; keep just what status polling reads.
+		unset( $job['secret'], $job['params'] );
+		$job['updated'] = time();
+		set_transient( $key, $job, self::FINISHED_JOB_TTL );
 	}
 
 	/**
@@ -2256,6 +2371,9 @@ class Uich_Webpage_Import {
 		if ( 'error' === $job['status'] && isset( $job['error'] ) ) {
 			$out['error'] = $job['error'];
 		}
+
+		// Finished jobs are not deleted on read (a lost response would look like a
+		// failure on retry); the transient TTL and the job sweep clean them up.
 
 		return new WP_REST_Response( $out );
 	}
@@ -2342,17 +2460,18 @@ class Uich_Webpage_Import {
 	}
 
 	/**
-	 * Normalize REST `builder` for fetch: elementor (JSON only), gutenberg (allow markup fallback), auto (legacy heuristic).
+	 * Normalize REST `builder` for fetch: elementor (JSON only), gutenberg (allow markup fallback),
+	 * uichemy (UiChemy Builder documents, JSON only), auto (legacy heuristic).
 	 *
 	 * @param mixed $builder Raw param.
-	 * @return string One of elementor, gutenberg, auto.
+	 * @return string One of elementor, gutenberg, uichemy, auto.
 	 */
 	protected function normalize_fetch_builder( $builder ) {
 		if ( ! is_string( $builder ) || '' === $builder ) {
 			return 'auto';
 		}
 		$b = strtolower( trim( $builder ) );
-		if ( in_array( $b, array( 'elementor', 'gutenberg', 'auto' ), true ) ) {
+		if ( in_array( $b, array( 'elementor', 'gutenberg', 'uichemy', 'auto' ), true ) ) {
 			return $b;
 		}
 		return 'auto';
@@ -2514,15 +2633,23 @@ class Uich_Webpage_Import {
 		$response = Uich_Webpage_Api::credentialed_request( $url, $args, $this->auth->get_access_token() );
 
 		if ( is_wp_error( $response ) ) {
+			if ( 'http_request_failed' === $response->get_error_code() ) {
+				return new WP_Error(
+					'IMPORT_FETCH_NETWORK_ERROR',
+					__( 'Could not reach the UiChemy server. Check your internet connection or firewall and try again.', 'uichemy' ),
+					array(
+						'status'       => 502,
+						'error_detail' => $response->get_error_message() . ' (' . strtok( (string) $url, '?#' ) . ')',
+					)
+				);
+			}
 			return new WP_Error(
 				'IMPORT_FETCH_NETWORK_ERROR',
-				sprintf(
-					// translators: %1$s is the error message, %2$s is the requested URL.
-					__( 'Could not fetch URL: %1$s (%2$s)', 'uichemy' ),
-					$response->get_error_message(),
-					$url
-				),
-				array( 'status' => 502 )
+				__( 'Could not download the project files from the UiChemy server. Please try again.', 'uichemy' ),
+				array(
+					'status'       => 502,
+					'error_detail' => $response->get_error_message() . ' (' . strtok( (string) $url, '?#' ) . ')',
+				)
 			);
 		}
 
@@ -3488,6 +3615,14 @@ class Uich_Webpage_Import {
 			);
 		}
 
+		if ( 'uichemy' === $fetch_builder ) {
+			return new WP_Error(
+				'IMPORT_FETCH_NOT_UICHEMY_JSON',
+				__( 'UiChemy Builder import expects JSON from this URL.', 'uichemy' ),
+				array( 'status' => 422 )
+			);
+		}
+
 		// auto: JSON-shaped body that did not decode to an array — do not scan for <!-- wp: inside strings.
 		if ( 'auto' === $fetch_builder ) {
 			$first = isset( $trim[0] ) ? $trim[0] : '';
@@ -3618,7 +3753,24 @@ class Uich_Webpage_Import {
 		}
 
 		if ( null !== $uichemy_globals_data ) {
-			update_option( self::OPTION_UICHEMY_GLOBALS, self::gate_site_custom_code( $uichemy_globals_data ), false );
+			// The project's head/footer code is merged into the site's own (see
+			// merge_site_custom_code()); the site's original copy is still kept in
+			// option *_backup.
+			$previous_code = get_option( self::OPTION_UICHEMY_GLOBALS, null );
+			// Only the first time: a later import must not replace the user's own
+			// code in the backup with the previous project's code.
+			$backup = get_option( self::OPTION_UICHEMY_GLOBALS . '_backup', false );
+			if ( ! empty( $previous_code ) && false === $backup ) {
+				update_option( self::OPTION_UICHEMY_GLOBALS . '_backup', $previous_code, false );
+			}
+			// Code from an older import carries no markers and the code it added
+			// cannot be told apart from later user edits, so the current code is
+			// kept as is; the merge only drops tags identical to the new import's.
+			update_option(
+				self::OPTION_UICHEMY_GLOBALS,
+				self::merge_site_custom_code( $previous_code, $this->localize_google_fonts_in_site_code( self::gate_site_custom_code( $uichemy_globals_data ) ) ),
+				false
+			);
 		}
 
 		// Computed here (fetch phase, builder-agnostic) rather than inside apply_globals_to_elementor(),
@@ -3651,7 +3803,8 @@ class Uich_Webpage_Import {
 			array(
 				'fetchBuilder'        => $fetch_builder,
 				'bodyFontFamily'      => $body_font_family,
-				'requiresWooCommerce' => $requires_woocommerce,
+				// Shop/Cart/Checkout/Product pages install WooCommerce even when globals do not list it.
+				'requiresWooCommerce' => $requires_woocommerce || $this->filenames_require_woocommerce( array_keys( $files ) ),
 			)
 		);
 		// Before this import's meta is written: whether the site imported before.
@@ -3681,7 +3834,11 @@ class Uich_Webpage_Import {
 		 * run that was healthy and went on to complete. Every step below that can
 		 * outlast that window now says so.
 		 */
-		if ( null !== $globals_data ) {
+		// A UiChemy Builder import has no Elementor kit or block-editor presets to
+		// write: its design tokens arrive in uichemy-globals.json (stored above as
+		// the site custom code). A globals.json sent alongside is ignored rather
+		// than turned into an Elementor kit the site never asked for.
+		if ( null !== $globals_data && 'uichemy' !== $fetch_builder ) {
 			$this->ensure_required_plugins_from_globals( $globals_data );
 			$this->update_job_progress( array( 'phase' => 'apply_globals' ) );
 			if ( $this->globals_json_is_tpgb_block_format( $globals_data ) ) {
@@ -3695,7 +3852,10 @@ class Uich_Webpage_Import {
 
 		// Ensure TPGB has at least a minimal valid preset structure so blocks
 		// referencing global tokens don't render with empty values on fresh installs.
-		$this->maybe_initialize_tpgb_global_options();
+		// A UiChemy Builder import has no TPGB blocks, so it leaves TPGB alone.
+		if ( 'uichemy' !== $fetch_builder ) {
+			$this->maybe_initialize_tpgb_global_options();
+		}
 
 		// Import Elementor library templates (e.g. pricing-monthly.json) now — once, during the
 		// fetch phase — so the old→new template ID map is persisted to the database before any
@@ -3745,7 +3905,7 @@ class Uich_Webpage_Import {
 		$this->update_job_progress( array( 'phase' => 'finishing' ) );
 
 		// Match desired site layout: default Elementor content width 1240px (Site Settings → Layout).
-		if ( 'gutenberg' !== $fetch_builder ) {
+		if ( ! in_array( $fetch_builder, array( 'gutenberg', 'uichemy' ), true ) ) {
 			$this->set_elementor_active_kit_content_width( 1240 );
 		}
 
@@ -3802,6 +3962,7 @@ class Uich_Webpage_Import {
 		$pages_result  = $this->create_pages_from_import( $files, $import_meta );
 		$created_pages = $pages_result['created'];
 		$warnings      = $pages_result['warnings'];
+		$skipped_pages = isset( $pages_result['skipped'] ) ? $pages_result['skipped'] : array();
 
 		// Add permalink to each created page for Visit Site button.
 		foreach ( $created_pages as &$page ) {
@@ -3830,6 +3991,13 @@ class Uich_Webpage_Import {
 		// Enable TPAE widgets used in imported pages via WDesignKit hook.
 		$widgets_result = $this->enable_widgets_from_files( $files );
 
+		// Every page exists now: point body links at them and give the site a menu.
+		$this->remap_imported_page_body_links( array_filter( array_map( 'intval', wp_list_pluck( $created_pages, 'post_id' ) ) ) );
+		$this->refresh_uichemy_header_nav_links();
+		$this->ensure_import_nav_menu();
+		// After the link rewrite, so it does not count as an edit.
+		$this->stamp_imported_pages_baseline();
+
 		$this->clear_elementor_files_cache();
 
 		if ( ! empty( $warnings ) ) {
@@ -3844,11 +4012,37 @@ class Uich_Webpage_Import {
 			);
 		}
 
+		// Nothing usable in the project: no page, header/footer or template ($created_pages lists all of them) and no blog post.
+		// Checked after every step, so the steps that run on an empty set (all no-ops) still ran.
+		if ( empty( $created_pages ) && empty( $blog_posts_result['created'] ) ) {
+			$header_designs = count( wp_list_filter( $skipped_pages, array( 'reason' => 'header_design' ) ) );
+			$message        = __( 'Nothing was imported: this project has no pages with content.', 'uichemy' );
+			if ( $header_designs > 0 ) {
+				$message .= ' ' . sprintf(
+					/* translators: %d: number of pages that are header designs. */
+					_n( '%d page is a header design, not a page.', '%d pages are header designs, not pages.', $header_designs, 'uichemy' ),
+					$header_designs
+				);
+			}
+			return array(
+				'success'             => false,
+				'code'                => 'IMPORT_NOTHING_CREATED',
+				'message'             => $message,
+				'created_pages'       => array(),
+				'warnings'            => $warnings,
+				'blog_posts'          => $blog_posts_result,
+				'skipped_pages'       => $skipped_pages,
+				'skipped_pages_count' => count( $skipped_pages ),
+			);
+		}
+
 		return array(
-			'success'        => true,
-			'created_pages'  => $created_pages,
-			'warnings'       => $warnings,
-			'blog_posts'     => $blog_posts_result,
+			'success'             => true,
+			'created_pages'       => $created_pages,
+			'warnings'            => $warnings,
+			'skipped_pages'       => $skipped_pages,
+			'skipped_pages_count' => count( $skipped_pages ),
+			'blog_posts'          => $blog_posts_result,
 			'widgets_enable' => $widgets_result,
 			'seo'            => $seo_result,
 		);
@@ -4029,6 +4223,66 @@ class Uich_Webpage_Import {
 	}
 
 	/**
+	 * The absolute href of the favicon <link> in the imported site head code:
+	 * rel="icon" (or "shortcut icon") first, else apple-touch-icon.
+	 *
+	 * @return string URL, or '' when there is none.
+	 */
+	protected function icon_url_from_site_code() {
+		$code = get_option( self::OPTION_UICHEMY_GLOBALS, null );
+		if ( ! is_array( $code ) || empty( $code['head'] ) || ! is_string( $code['head'] ) ) {
+			return '';
+		}
+		if ( ! preg_match_all( '#<link\b[^>]*>#i', $code['head'], $tags ) ) {
+			return '';
+		}
+		$touch = '';
+		foreach ( $tags[0] as $tag ) {
+			if ( ! preg_match( '#\brel\s*=\s*(["\'])([^"\']*)\1#i', $tag, $rel )
+				|| ! preg_match( '#\bhref\s*=\s*(["\'])\s*((?:https?:)?//[^"\']+)\1#i', $tag, $href ) ) {
+				continue;
+			}
+			$url  = html_entity_decode( trim( $href[2] ), ENT_QUOTES );
+			$url  = 0 === strpos( $url, '//' ) ? 'https:' . $url : $url;
+			$rels = preg_split( '/\s+/', strtolower( trim( $rel[2] ) ) );
+			if ( in_array( 'icon', $rels, true ) ) {
+				return esc_url_raw( $url );
+			}
+			if ( '' === $touch && in_array( 'apple-touch-icon', $rels, true ) ) {
+				$touch = esc_url_raw( $url );
+			}
+		}
+		return $touch;
+	}
+
+	/**
+	 * Remove remote favicon <link> tags from the imported site head code.
+	 *
+	 * @return void
+	 */
+	protected function strip_remote_icon_links_from_site_code() {
+		$code = get_option( self::OPTION_UICHEMY_GLOBALS, null );
+		if ( ! is_array( $code ) || empty( $code['head'] ) || ! is_string( $code['head'] ) ) {
+			return;
+		}
+		/*
+		 * The project's head code carries its own <link rel="icon"> pointing at
+		 * the UiChemy asset CDN. Once the icon is imported as the WordPress site
+		 * icon, that tag only overrides it with a remote copy, so drop it. Only
+		 * absolute (http/https or protocol-relative) hrefs are removed.
+		 */
+		$head = preg_replace(
+			'#<link\b(?=[^>]*\brel\s*=\s*["\'][^"\']*\b(?:icon|apple-touch-icon)\b)(?=[^>]*\bhref\s*=\s*["\']\s*(?:https?:)?//)[^>]*>\s*#i',
+			'',
+			$code['head']
+		);
+		if ( is_string( $head ) && $head !== $code['head'] ) {
+			$code['head'] = $head;
+			update_option( self::OPTION_UICHEMY_GLOBALS, $code, false );
+		}
+	}
+
+	/**
 	 * The site-wide half: site icon, SEO site settings, and the site's meta title on the front
 	 * page. Runs once, after every page exists (import-cleanup, or the bulk path).
 	 *
@@ -4058,12 +4312,16 @@ class Uich_Webpage_Import {
 				$icon_url = $meta['siteIcon'];
 			} elseif ( ! empty( $site_settings['faviconLight'] ) && is_string( $site_settings['faviconLight'] ) ) {
 				$icon_url = $site_settings['faviconLight'];
+			} else {
+				// No favicon field in the export: use the <link rel="icon"> of the site head code.
+				$icon_url = $this->icon_url_from_site_code();
 			}
 			if ( '' !== $icon_url ) {
 				$icon = $this->import_asset( $icon_url );
 				if ( $icon && ! empty( $icon['id'] ) ) {
 					update_option( 'site_icon', (int) $icon['id'] );
 					$result['site_icon'] = true;
+					$this->strip_remote_icon_links_from_site_code();
 				} else {
 					$result['warnings'][] = 'SEO import: the site icon could not be downloaded.';
 				}
@@ -4157,7 +4415,7 @@ class Uich_Webpage_Import {
 		if ( 'trash' === $hello_post->post_status ) {
 			return;
 		}
-		$result = wp_trash_post( 1 );
+		wp_trash_post( 1 );
 	}
 
 	/**
@@ -5001,6 +5259,195 @@ class Uich_Webpage_Import {
 	 * @param string $label Raw label from JSON or WordPress.
 	 * @return string Lowercased trimmed text.
 	 */
+	/**
+	 * Whether a page name is a header design exported as a file ("A-Nav", "A-Nav 2", "Shop Navbar").
+	 *
+	 * @param string $name Page name.
+	 * @return bool
+	 */
+	protected function is_header_design_name( $name ) {
+		$name = trim( (string) $name );
+		return (bool) preg_match( '/^[a-z][\s_-]nav(bar)?([\s_-]?\w+)?$/i', $name )
+			|| (bool) preg_match( '/^nav(bar)?[\s_-]?\d*$/i', $name );
+	}
+
+	/**
+	 * Whether a UiChemy Builder file has a section with HTML, CSS or JS, at the top level
+	 * or in one of its header/footer variants.
+	 *
+	 * @param array $data UiChemy Builder file data.
+	 * @return bool
+	 */
+	protected function uichemy_data_has_content( array $data ) {
+		if ( $this->is_uichemy_native_export( $data ) ) {
+			// The builder's own export: decided by its document when the builder is loaded;
+			// otherwise left to the import step, which reports a missing builder clearly.
+			if ( ! class_exists( 'Uich_CB_Content' ) ) {
+				return true;
+			}
+			return ! empty( $this->uichemy_sections_from_data( $data ) );
+		}
+		if ( ! empty( $this->uichemy_sections_from_data( $data ) ) ) {
+			return true;
+		}
+		if ( ! empty( $data['variants'] ) && is_array( $data['variants'] ) ) {
+			foreach ( $data['variants'] as $variant ) {
+				if ( is_array( $variant ) && ! empty( $variant['sections'] ) && is_array( $variant['sections'] )
+					&& ! empty( $this->uichemy_sections_from_data( array( 'sections' => $variant['sections'] ) ) ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether an exported page/template has anything to build: HTML, CSS, block
+	 * markup, or Elementor widgets. An empty design ships the document shell only,
+	 * which created a blank page or failed with "At least html or css must be provided".
+	 *
+	 * @param mixed $data Decoded file data.
+	 * @return bool
+	 */
+	protected function import_data_has_content( $data ) {
+		if ( is_string( $data ) ) {
+			return '' !== trim( $data );
+		}
+		if ( ! is_array( $data ) ) {
+			return false;
+		}
+		// A UiChemy Builder file is empty when no section (or variant section) has HTML, CSS or
+		// JS. Its "builder" and other labels are text too, so the generic walk below counted
+		// `{"builder":"uichemy","sections":[]}` as content and the import then failed on it.
+		if ( $this->is_uichemy_replacement_data( $data ) ) {
+			return $this->uichemy_data_has_content( $data );
+		}
+		if ( isset( $data['elType'] ) && 'widget' === $data['elType'] ) {
+			return true;
+		}
+		if ( ! empty( $data['blockName'] ) ) {
+			return true;
+		}
+		// A container with children or settings (a background image section) is content too.
+		if ( ! empty( $data['elements'] ) || ! empty( $data['settings'] ) ) {
+			return true;
+		}
+		// Identifiers and names say nothing about content; any other non-empty text does.
+		$meta_keys = array( 'id', 'elType', 'widgetType', 'name', 'title', 'slug', 'type', 'version', 'page_name', 'pageName' );
+		foreach ( $data as $key => $value ) {
+			if ( is_string( $value ) ) {
+				if ( ! in_array( (string) $key, $meta_keys, true ) && '' !== trim( $value ) ) {
+					return true;
+				}
+				continue;
+			}
+			if ( is_array( $value ) && $this->import_data_has_content( $value ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Skip response for a template design with no content.
+	 *
+	 * @param string $title Page name.
+	 * @return array
+	 */
+	protected function empty_design_skip( $title ) {
+		return array(
+			'success' => false,
+			'skipped' => true,
+			'reason'  => 'no_content',
+			'title'   => $title,
+			/* translators: %s: page name. */
+			'message' => sprintf( __( '%s has no content. Nothing was created.', 'uichemy' ), $title ),
+		);
+	}
+
+	/**
+	 * Rough count of the menu links a navbar export carries (anchors + ItemMenu labels).
+	 *
+	 * @param mixed $data Decoded navbar file.
+	 * @return int
+	 */
+	protected function count_nav_links_in_data( $data ) {
+		$json = is_string( $data ) ? $data : wp_json_encode( $data );
+		if ( ! is_string( $json ) || '' === $json ) {
+			return 0;
+		}
+		return (int) preg_match_all( '/<a\b/i', $json ) + (int) preg_match_all( '/"filter[lL]abel"\s*:\s*"[^"]+"/', $json );
+	}
+
+	/**
+	 * Header imported so far in the current run: { run, title, links } or empty.
+	 *
+	 * @return array
+	 */
+	protected function navbar_import_state() {
+		$state = get_option( 'uich_webpage_header_import_state', array() );
+		$run   = $this->current_import_run();
+		if ( ! is_array( $state ) || '' === $run || ! isset( $state['run'] ) || $run !== $state['run'] ) {
+			return array();
+		}
+		return $state;
+	}
+
+	/**
+	 * Remember which navbar design became the header in this run.
+	 *
+	 * @param string $title Page name.
+	 * @param mixed  $data  Navbar file.
+	 * @return void
+	 */
+	protected function record_navbar_import( $title, $data ) {
+		$run = $this->current_import_run();
+		if ( '' === $run ) {
+			return;
+		}
+		update_option(
+			'uich_webpage_header_import_state',
+			array(
+				'run'   => $run,
+				'title' => (string) $title,
+				'links' => $this->count_nav_links_in_data( $data ),
+			),
+			false
+		);
+	}
+
+	/**
+	 * Several navbar designs in one import each rewrote the header, so the last
+	 * one won even when it had no links. Import the header once and keep it
+	 * unless a later design carries more links.
+	 *
+	 * @param string $title Page name.
+	 * @param mixed  $data  Navbar file.
+	 * @return array|null Skip response, or null to import.
+	 */
+	protected function navbar_import_skip( $title, $data ) {
+		$state = $this->navbar_import_state();
+		if ( empty( $state ) ) {
+			return null;
+		}
+		$links = $this->count_nav_links_in_data( $data );
+		if ( $links > (int) $state['links'] ) {
+			return null;
+		}
+		return array(
+			'success' => false,
+			'skipped' => true,
+			'reason'  => 0 === $links ? 'header_no_links' : 'header_duplicate',
+			'title'   => $title,
+			'message' => sprintf(
+				/* translators: 1: skipped navbar design name, 2: navbar design used for the header. */
+				__( '%1$s is another header design. The header was already imported from %2$s and was kept.', 'uichemy' ),
+				$title,
+				(string) $state['title']
+			),
+		);
+	}
+
 	protected function normalize_nav_menu_filterlabel( $label ) {
 		return strtolower( trim( wp_strip_all_tags( (string) $label ) ) );
 	}
@@ -5023,6 +5470,42 @@ class Uich_Webpage_Import {
 	 */
 	protected function theme_part_variants_from_data( $data ) {
 		$variants = array();
+
+		/*
+		 * UiChemy Builder: one design per file, or several in `variants`, each
+		 * with its own sections and the pages it belongs to — the same idea as
+		 * the Elementor export's composer-navbars list. Each variant is handed on
+		 * as a self-contained UiChemy document (`source`).
+		 */
+		if ( $this->is_uichemy_replacement_data( $data ) ) {
+			if ( ! empty( $data['variants'] ) && is_array( $data['variants'] ) ) {
+				foreach ( $data['variants'] as $variant ) {
+					if ( ! is_array( $variant ) || empty( $variant['sections'] ) || ! is_array( $variant['sections'] ) ) {
+						continue;
+					}
+					$variants[] = array(
+						'key'     => isset( $variant['key'] ) ? (string) $variant['key'] : '',
+						'default' => ! empty( $variant['default'] ),
+						'pages'   => ( isset( $variant['pages'] ) && is_array( $variant['pages'] ) ) ? $variant['pages'] : array(),
+						'content' => array(),
+						'source'  => array_merge(
+							array_diff_key( $data, array_flip( array( 'variants', 'sections' ) ) ),
+							array( 'sections' => $variant['sections'] )
+						),
+					);
+				}
+			}
+			if ( empty( $variants ) ) {
+				$variants[] = array(
+					'key'     => '',
+					'default' => true,
+					'pages'   => array(),
+					'content' => array(),
+					'source'  => $data,
+				);
+			}
+			return $variants;
+		}
 
 		/*
 		 * A Gutenberg export is one block-markup design, not an Elementor tree:
@@ -5272,6 +5755,27 @@ class Uich_Webpage_Import {
 			return $out;
 		}
 
+		/*
+		 * The default design becomes the site-wide header. When it carries no
+		 * links but another design does, the one with the most links takes its
+		 * place, so the header never ends up as an empty nav.
+		 */
+		if ( 'header' === $section_type && count( $variants ) > 1 ) {
+			$counts      = array();
+			$default_idx = null;
+			foreach ( $variants as $i => $variant ) {
+				$counts[ $i ] = $this->count_nav_links_in_data( isset( $variant['source'] ) ? $variant['source'] : $variant['content'] );
+				if ( null === $default_idx && $variant['default'] ) {
+					$default_idx = $i;
+				}
+			}
+			$best_idx = array_search( max( $counts ), $counts, true );
+			if ( null !== $default_idx && false !== $best_idx && $counts[ $default_idx ] < $counts[ $best_idx ] && 0 === $counts[ $default_idx ] ) {
+				$variants[ $default_idx ]['default'] = false;
+				$variants[ $best_idx ]['default']    = true;
+			}
+		}
+
 		$index = 0;
 		foreach ( $variants as $variant ) {
 			++$index;
@@ -5447,6 +5951,45 @@ class Uich_Webpage_Import {
 	}
 
 	/**
+	 * Whether the front page's content (any builder) has an element with this id.
+	 * Unknown front page: false, so a fragment link falls back to the home URL.
+	 *
+	 * @param string $id Element id without "#".
+	 * @return bool
+	 */
+	protected function home_page_has_element_id( $id ) {
+		static $cache = array();
+		$id    = (string) $id;
+		$front = (int) get_option( 'page_on_front' );
+		if ( '' === $id || $front <= 0 ) {
+			return false;
+		}
+		// Content is loaded once per request; every header link reuses it.
+		if ( ! isset( $cache[ $front ] ) ) {
+			$haystacks = array( (string) get_post_field( 'post_content', $front, 'raw' ) );
+			$elementor = get_post_meta( $front, '_elementor_data', true );
+			if ( is_string( $elementor ) ) {
+				$haystacks[] = $elementor;
+			}
+			if ( class_exists( 'Uich_CB_Content' ) && Uich_CB_Content::is_enabled( $front ) ) {
+				$document = Uich_CB_Content::get_cb_content( $front );
+				if ( isset( $document['content']['html'] ) && is_string( $document['content']['html'] ) ) {
+					$haystacks[] = $document['content']['html'];
+				}
+			}
+			$cache[ $front ] = $haystacks;
+		}
+		$quoted  = preg_quote( $id, '/' );
+		$pattern = '/(?<![\w-])id\s*=\s*\\\\?["\']' . $quoted . '\\\\?["\']|"_element_id"\s*:\s*"' . $quoted . '"|"anchor"\s*:\s*"' . $quoted . '"/i';
+		foreach ( $cache[ $front ] as $haystack ) {
+			if ( '' !== $haystack && preg_match( $pattern, $haystack ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Rewrite placeholder anchor hrefs inside Composer widget raw_html by matching
 	 * the anchor's label text to a page title.
 	 *
@@ -5475,6 +6018,10 @@ class Uich_Webpage_Import {
 				if ( preg_match( '/\bhref\s*=\s*("|\')(.*?)\1/su', $attrs, $href_match ) ) {
 					$href = trim( $href_match[2] );
 				}
+				// "/#menu", "./#menu", "index.html#menu": a home-page section anchor, same as "#menu".
+				if ( preg_match( '~^(?:\.?/|/?index\.html?)(#[^#\s]+)$~i', $href, $frag_match ) ) {
+					$href = $frag_match[1];
+				}
 
 				$is_placeholder = ( '' === $href || '#' === $href );
 
@@ -5489,8 +6036,16 @@ class Uich_Webpage_Import {
 				 */
 				$is_root_relative = ( isset( $href[0] ) && '/' === $href[0] && 0 !== strpos( $href, '//' ) );
 
+				/*
+				 * "#shop", "#about": section anchors from the design's single-page
+				 * preview. In a header shown on every page they only work, if at
+				 * all, on the page that has the section — so they are resolved like
+				 * a placeholder. A skip link keeps its in-page target.
+				 */
+				$is_fragment = ( strlen( $href ) > 1 && '#' === $href[0] && ! preg_match( '/\bclass\s*=\s*("|\')[^"\']*\bskip/i', $attrs ) );
+
 				// Never clobber a real, absolute URL.
-				if ( ! $is_placeholder && ! $is_root_relative ) {
+				if ( ! $is_placeholder && ! $is_root_relative && ! $is_fragment ) {
 					return $tag;
 				}
 
@@ -5503,10 +6058,17 @@ class Uich_Webpage_Import {
 					);
 				};
 
+				// First span WITH text (an icon span or empty wrapper ahead of the label must not hide it).
 				$label = '';
-				if ( preg_match( '/<span\b[^>]*>(.*?)<\/span>/su', $inner, $sm ) ) {
-					$label = $sm[1];
-				} else {
+				if ( preg_match_all( '/<span\b[^>]*>(.*?)<\/span>/su', $inner, $span_matches ) ) {
+					foreach ( $span_matches[1] as $span_text ) {
+						if ( '' !== $this->normalize_nav_menu_filterlabel( $span_text ) ) {
+							$label = $span_text;
+							break;
+						}
+					}
+				}
+				if ( '' === $this->normalize_nav_menu_filterlabel( $label ) ) {
 					$label = $inner;
 				}
 				$key = $this->normalize_nav_menu_filterlabel( $label );
@@ -5518,6 +6080,28 @@ class Uich_Webpage_Import {
 				 * logo links home, on every site — so resolve it by shape instead.
 				 */
 				if ( '' === $key && $this->composer_anchor_is_site_logo( $inner ) ) {
+					// The exported logo image has an empty or no alt: name it after the site.
+					$site_name = get_bloginfo( 'name' );
+					if ( '' !== $site_name ) {
+						$inner = preg_replace_callback(
+							'/<img\b[^>]*>/iu',
+							static function ( $m ) use ( $site_name ) {
+								$alt = 'alt="' . esc_attr( $site_name ) . '"';
+								if ( ! preg_match( '/\salt\s*=/iu', $m[0] ) ) {
+									return preg_replace( '/^<img\b/iu', '<img ' . $alt, $m[0], 1 );
+								}
+								return preg_replace_callback(
+									'/(?<![\w-])alt\s*=\s*("|\')\s*\1/iu',
+									static function () use ( $alt ) {
+										return $alt;
+									},
+									$m[0],
+									1
+								);
+							},
+							$inner
+						);
+					}
 					return '<a' . $set_href( $attrs, home_url( '/' ) ) . '>' . $inner . '</a>';
 				}
 
@@ -5533,7 +6117,51 @@ class Uich_Webpage_Import {
 				if ( '' === $url && $is_root_relative ) {
 					$candidate = home_url( $href );
 					$post_id   = url_to_postid( $candidate );
-					$url       = $post_id ? get_permalink( $post_id ) : $candidate;
+					// Plain permalinks: url_to_postid() cannot read "/about/", so look the path up as a page.
+					if ( ! $post_id ) {
+						$path = trim( (string) wp_parse_url( $href, PHP_URL_PATH ), '/' );
+						$page = '' !== $path ? get_page_by_path( $path ) : null;
+						if ( $page && 'publish' === $page->post_status ) {
+							$post_id = (int) $page->ID;
+						}
+					}
+					/*
+					 * Unresolved: leave the path relative rather than baking in a
+					 * pretty-permalink URL that 404s on plain permalinks — later
+					 * refresh passes skip absolute URLs, so only a relative href
+					 * gets re-resolved once the page it names has been imported.
+					 */
+					$url = $post_id ? (string) get_permalink( $post_id ) : '';
+					if ( '' === $url && function_exists( 'wc_get_page_permalink' ) && class_exists( 'WooCommerce' )
+						&& ( in_array( $key, array( 'shop', 'store', 'shop page', 'products' ), true ) || preg_match( '#^/?(shop|store)(-page)?/?$#i', (string) wp_parse_url( $href, PHP_URL_PATH ) ) ) ) {
+						$url = (string) wc_get_page_permalink( 'shop' );
+					}
+				}
+
+				/*
+				 * Still unmatched (e.g. a Home-only import): a "Home" item, or a
+				 * section anchor whose page was not imported, goes to the home
+				 * page instead of a dead "#section" link.
+				 */
+				if ( '' === $url && $is_fragment && ! $this->home_page_has_element_id( substr( $href, 1 ) ) ) {
+					// "#programs" with no such section on Home: the anchor usually names a page ("Programs").
+					$frag_slug = sanitize_title( substr( $href, 1 ) );
+					if ( '' !== $frag_slug ) {
+						$url = $this->match_composer_nav_label_to_url( str_replace( '-', ' ', $frag_slug ), $label_to_url );
+						if ( '' === $url ) {
+							$frag_page = get_page_by_path( $frag_slug );
+							if ( $frag_page && 'publish' === $frag_page->post_status ) {
+								$url = (string) get_permalink( $frag_page );
+							}
+						}
+					}
+				}
+				if ( '' === $url && $is_fragment ) {
+					// A "Home" item goes home; any other unmatched section keeps its anchor on the
+					// home page ("/#contact") so items do not all collapse onto Home.
+					$url = 'home' === $key ? home_url( '/' ) : home_url( '/' ) . $href;
+				} elseif ( '' === $url && $is_placeholder && 'home' === $key ) {
+					$url = home_url( '/' );
 				}
 
 				if ( '' === $url ) {
@@ -6016,6 +6644,7 @@ class Uich_Webpage_Import {
 	protected function create_pages_from_import( array $files, array $import_meta ) {
 		$created  = array();
 		$warnings = array();
+		$skipped  = array();
 		$pages    = isset( $import_meta['pages'] ) && is_array( $import_meta['pages'] ) ? $import_meta['pages'] : array();
 
 		// Theme Builder template filenames → el_type + optional archive rule (used by create_or_update_nexter_blog_template).
@@ -6244,7 +6873,23 @@ class Uich_Webpage_Import {
 				continue;
 			}
 
-			$data    = $files[ $filename ];
+			// "A-Nav", "Shop Nav": a header design exported as a page, not a page of the site.
+			if ( $this->is_header_design_name( $page_name ) ) {
+				$skipped[] = array(
+					'title'  => $page_name,
+					'reason' => 'header_design',
+				);
+				continue;
+			}
+
+			$data = $files[ $filename ];
+			if ( empty( $data ) || ! $this->import_data_has_content( $data ) ) {
+				$skipped[] = array(
+					'title'  => $page_name,
+					'reason' => 'no_content',
+				);
+				continue;
+			}
 			$post_id = $this->create_or_update_elementor_page( $page_name, $data );
 			if ( $post_id && ! is_wp_error( $post_id ) ) {
 				$created[] = array(
@@ -6342,6 +6987,7 @@ class Uich_Webpage_Import {
 		return array(
 			'created'  => $created,
 			'warnings' => $warnings,
+			'skipped'  => $skipped,
 		);
 	}
 
@@ -6363,10 +7009,16 @@ class Uich_Webpage_Import {
 	/**
 	 * Create a UiChemy Theme Builder template, recorded as imported.
 	 *
-	 * @param array $args Arguments for the `uichemy/theme_builder/create_template` filter.
+	 * With $reuse (an earlier import's header/footer of the same title and type)
+	 * the template is built through the public hook as usual and its content is
+	 * then moved into $reuse, so the template keeps its post ID across imports
+	 * and nothing is left in the trash.
+	 *
+	 * @param array        $args  Arguments for the `uichemy/theme_builder/create_template` filter.
+	 * @param WP_Post|null $reuse Template to update in place, or null.
 	 * @return mixed The filter's result.
 	 */
-	protected function create_import_template( array $args ) {
+	protected function create_import_template( array $args, $reuse = null ) {
 		$result  = apply_filters( 'uichemy/theme_builder/create_template', null, $args );
 		$post_id = 0;
 		if ( is_array( $result ) && ! empty( $result['post_id'] ) ) {
@@ -6374,8 +7026,139 @@ class Uich_Webpage_Import {
 		} elseif ( is_numeric( $result ) ) {
 			$post_id = (int) $result;
 		}
+		if ( $post_id > 0 && $reuse instanceof WP_Post && (int) $reuse->ID !== $post_id ) {
+			if ( $this->move_template_into( $post_id, (int) $reuse->ID ) ) {
+				$post_id = (int) $reuse->ID;
+				if ( is_array( $result ) ) {
+					$result['post_id'] = $post_id;
+					if ( isset( $result['edit_link'] ) ) {
+						$result['edit_link'] = get_edit_post_link( $post_id, 'raw' );
+					}
+				} else {
+					$result = $post_id;
+				}
+			} else {
+				// The new template stays: draft the old one so two are not active.
+				$this->draft_existing_post_for_reimport( (int) $reuse->ID, 'uichemy_template' );
+			}
+		}
 		$this->mark_imported_object( $post_id );
 		return $result;
+	}
+
+	/**
+	 * An earlier import's template of this title and type (header, footer, 404
+	 * or single post), to be updated in place rather than replaced by a new post.
+	 *
+	 * The 404 and single post designs were once left out, so every re-import
+	 * drafted the old one and added another. Other types (archive, search,
+	 * WooCommerce) keep the old behaviour: the old one is drafted.
+	 *
+	 * @param string $title Template title.
+	 * @param string $type  Template type.
+	 * @return WP_Post|null
+	 */
+	protected function reusable_import_template( $title, $type ) {
+		if ( ! in_array( $type, array( 'header', 'footer', 'error_404', 'single' ), true ) || ! class_exists( 'UiChemy_Template_CPT' ) ) {
+			return null;
+		}
+		$candidates = get_posts(
+			array(
+				'post_type'      => UiChemy_Template_CPT::POST_TYPE,
+				'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'posts_per_page' => -1,
+				'orderby'        => 'ID',
+				'order'          => 'DESC',
+				'meta_key'       => UiChemy_Template_CPT::META_TYPE,
+				'meta_value'     => $type,
+			)
+		);
+		$found = null;
+		foreach ( $candidates as $post ) {
+			if ( $post->post_title !== $title || ! $this->is_created_by_import( (int) $post->ID )
+				|| ! current_user_can( 'edit_post', $post->ID ) ) {
+				continue;
+			}
+			if ( 'publish' === $post->post_status ) {
+				return $post;
+			}
+			if ( null === $found ) {
+				$found = $post;
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * Move a freshly created template's content and settings into an existing
+	 * template, then delete the fresh one (permanently; it only existed for this).
+	 *
+	 * Post content, title and every meta row (type, status, display conditions,
+	 * target, builder data) are copied, so the existing ID renders exactly what
+	 * the import just built.
+	 *
+	 * @param int $from_id Fresh template.
+	 * @param int $to_id   Template to keep.
+	 * @return bool Whether the move happened.
+	 */
+	protected function move_template_into( $from_id, $to_id ) {
+		$from = get_post( $from_id );
+		$to   = get_post( $to_id );
+		if ( ! $from || ! $to || $from->post_type !== $to->post_type || ! current_user_can( 'edit_post', $to_id ) ) {
+			return false;
+		}
+
+		wp_save_post_revision( $to_id );
+
+		$updated = wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $to_id,
+					'post_title'   => $from->post_title,
+					'post_content' => $from->post_content,
+					'post_status'  => 'publish',
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $updated ) ) {
+			return false;
+		}
+
+		// Replace every meta row with the fresh template's; the import mark is
+		// written again by the caller.
+		foreach ( array_keys( (array) get_post_meta( $to_id ) ) as $meta_key ) {
+			if ( '_edit_lock' !== $meta_key && '_wp_old_slug' !== $meta_key ) {
+				delete_post_meta( $to_id, $meta_key );
+			}
+		}
+		foreach ( (array) get_post_meta( $from_id ) as $meta_key => $values ) {
+			if ( '_edit_lock' === $meta_key || '_edit_last' === $meta_key ) {
+				continue;
+			}
+			foreach ( (array) $values as $value ) {
+				add_post_meta( $to_id, $meta_key, wp_slash( maybe_unserialize( $value ) ) );
+			}
+		}
+
+		wp_delete_post( $from_id, true );
+
+		// Take back the canonical slug an earlier run's archive step renamed.
+		$slug = sanitize_title( $from->post_title );
+		if ( '' !== $slug ) {
+			wp_update_post(
+				array(
+					'ID'        => $to_id,
+					'post_name' => wp_unique_post_slug( $slug, $to_id, 'publish', $to->post_type, (int) $to->post_parent ),
+				)
+			);
+		}
+
+		clean_post_cache( $to_id );
+		if ( class_exists( 'UiChemy_Template_Resolver' ) ) {
+			UiChemy_Template_Resolver::flush_cache();
+		}
+		return true;
 	}
 
 	/**
@@ -6397,6 +7180,44 @@ class Uich_Webpage_Import {
 		} elseif ( ! $this->is_imported_object( $post_id ) ) {
 			update_post_meta( $post_id, self::META_IMPORTED, 'adopted' );
 		}
+		$run = $this->current_import_run();
+		if ( '' !== $run ) {
+			update_post_meta( $post_id, self::META_IMPORT_RUN, $run );
+		}
+		// The title suffix of this page stays this project's name after later imports.
+		$meta = get_option( self::OPTION_IMPORT_META, array() );
+		if ( $this->is_created_by_import( $post_id ) && is_array( $meta ) && ! empty( $meta['projectName'] ) && is_string( $meta['projectName'] ) ) {
+			update_post_meta( $post_id, '_uich_import_project_name', sanitize_text_field( $meta['projectName'] ) );
+		}
+	}
+
+	/**
+	 * Token of the current import run: the `importedAt` the fetch phase stored.
+	 *
+	 * @return string
+	 */
+	protected function current_import_run() {
+		$meta = get_option( self::OPTION_IMPORT_META, array() );
+		return is_array( $meta ) && isset( $meta['importedAt'] ) && is_string( $meta['importedAt'] ) ? $meta['importedAt'] : '';
+	}
+
+	/**
+	 * Pages the current import run created or updated.
+	 *
+	 * @return int[] Post IDs.
+	 */
+	protected function imported_page_ids_this_run() {
+		$run = $this->current_import_run();
+		if ( '' === $run ) {
+			return array();
+		}
+		$ids = array();
+		foreach ( $this->imported_page_ids_for_edit_check() as $post_id ) {
+			if ( $run === (string) get_post_meta( $post_id, self::META_IMPORT_RUN, true ) ) {
+				$ids[] = $post_id;
+			}
+		}
+		return $ids;
 	}
 
 	/**
@@ -6558,6 +7379,47 @@ class Uich_Webpage_Import {
 	 * @return WP_Post|null
 	 */
 	/**
+	 * After a reset, the drafted old page still holds the canonical slug, so the
+	 * new page got "about-2" and every "/about/" link opened the old draft.
+	 * The draft is renamed "<slug>-archived-<ID>" (still restorable) so the new
+	 * page takes the canonical address.
+	 *
+	 * @param string $slug      Canonical slug.
+	 * @param string $post_type Post type.
+	 * @return void
+	 */
+	protected function free_slug_held_by_reset_draft( $slug, $post_type ) {
+		if ( '' === (string) $slug ) {
+			return;
+		}
+		$held = get_posts(
+			array(
+				'name'             => $slug,
+				'post_type'        => $post_type,
+				'post_status'      => 'draft',
+				'post_parent'      => 0,
+				'posts_per_page'   => 1,
+				'suppress_filters' => true,
+			)
+		);
+		// Only a page an import brought in (this importer, created or adopted, or a
+		// WDesignKit import); a draft the user made themselves keeps its slug.
+		$from_import = '' !== (string) get_post_meta( $held[0]->ID ?? 0, self::META_IMPORTED, true )
+			|| '' !== (string) get_post_meta( $held[0]->ID ?? 0, '_wdkit_import_session_id', true );
+		if ( empty( $held ) || ! $from_import || ! current_user_can( 'edit_post', $held[0]->ID ) ) {
+			return;
+		}
+		$post     = $held[0];
+		$new_slug = wp_unique_post_slug( $slug . '-archived-' . $post->ID, $post->ID, 'draft', $post->post_type, (int) $post->post_parent );
+		wp_update_post(
+			array(
+				'ID'        => $post->ID,
+				'post_name' => $new_slug,
+			)
+		);
+	}
+
+	/**
 	 * The post an imported page should be written into.
 	 *
 	 * A re-import used to archive the existing page and create a new one, which
@@ -6653,6 +7515,10 @@ class Uich_Webpage_Import {
 			}
 
 			return (int) $existing->ID;
+		}
+
+		if ( $after_reset ) {
+			$this->free_slug_held_by_reset_draft( sanitize_title( $page_title ), $post_type );
 		}
 
 		return $this->insert_import_post(
@@ -7010,6 +7876,10 @@ class Uich_Webpage_Import {
 		$archive_page_titles = array( 'search results page', 'author page', 'category page', 'tag featured page' );
 		$is_archive          = in_array( strtolower( $page_title ), $archive_page_titles, true );
 
+		if ( $this->is_uichemy_replacement_data( $data ) ) {
+			return $this->create_or_update_uichemy_builder_page( $page_title, $data, $post_type );
+		}
+
 		if ( $this->is_gutenberg_replacement_data( $data ) ) {
 			$post_content = $this->process_gutenberg_markup_to_post_content( $data['markup'] );
 			if ( is_wp_error( $post_content ) ) {
@@ -7053,6 +7923,332 @@ class Uich_Webpage_Import {
 		update_post_meta( $post_id, '_elementor_edit_mode', 'builder' );
 		update_post_meta( $post_id, '_elementor_template_type', $template_type );
 
+		return $post_id;
+	}
+
+	/**
+	 * Whether decoded file data is a UiChemy Builder document.
+	 *
+	 * The marker is `"builder": "uichemy"` plus a `sections` list (or a
+	 * `variants` list, for a header/footer with several designs). Checked before
+	 * the Elementor and Gutenberg shapes everywhere a page or template is built,
+	 * so a UiChemy file is never mistaken for an Elementor tree.
+	 *
+	 * @param mixed $data Decoded file data.
+	 * @return bool
+	 */
+	protected function is_uichemy_replacement_data( $data ) {
+		if ( $this->is_uichemy_native_export( $data ) ) {
+			return true;
+		}
+		if ( ! is_array( $data ) || ! isset( $data['builder'] ) || 'uichemy' !== strtolower( (string) $data['builder'] ) ) {
+			return false;
+		}
+		return ( isset( $data['sections'] ) && is_array( $data['sections'] ) )
+			|| ( isset( $data['variants'] ) && is_array( $data['variants'] ) );
+	}
+
+	/**
+	 * Whether decoded data is the UiChemy Builder's own page export
+	 * (Uich_CB_Rest_Page::export_page(): `format: uichemy-composer-page`,
+	 * `document: { settings, content: { html, css, js, … } }`).
+	 *
+	 * Accepted so a page exported from the builder imports as-is, and so the
+	 * server may emit that format instead of a section list.
+	 *
+	 * @param mixed $data Decoded file data.
+	 * @return bool
+	 */
+	protected function is_uichemy_native_export( $data ) {
+		return is_array( $data )
+			&& isset( $data['format'] ) && 'uichemy-composer-page' === $data['format']
+			&& isset( $data['document'] ) && is_array( $data['document'] );
+	}
+
+	/**
+	 * A UiChemy file's sections as builder sections (`raw_html` / `raw_css` / `raw_js`).
+	 *
+	 * The file uses `html` / `css` / `js` per section; the Composer widget names
+	 * (`raw_html` …) are accepted too, so a section the server already builds for
+	 * an Elementor Composer widget can be sent unchanged. Empty sections are dropped.
+	 *
+	 * @param array $data UiChemy document.
+	 * @return array<int,array{id:string,settings:array}>
+	 */
+	protected function uichemy_sections_from_data( array $data ) {
+		$out  = array();
+		if ( $this->is_uichemy_native_export( $data ) ) {
+			$doc  = Uich_CB_Content::normalize( $data['document'] );
+			$data = array(
+				'sections' => array(
+					array(
+						'id'   => 'uich-cb-page',
+						'html' => $doc['content']['html'],
+						'css'  => $doc['content']['css'],
+						'js'   => $doc['content']['js'],
+					),
+				),
+			);
+		}
+		$list = ( isset( $data['sections'] ) && is_array( $data['sections'] ) ) ? $data['sections'] : array();
+		foreach ( array_values( $list ) as $i => $section ) {
+			if ( ! is_array( $section ) ) {
+				continue;
+			}
+			$pick = static function ( $short, $long ) use ( $section ) {
+				foreach ( array( $short, $long ) as $key ) {
+					if ( isset( $section[ $key ] ) && is_scalar( $section[ $key ] ) && '' !== trim( (string) $section[ $key ] ) ) {
+						return (string) $section[ $key ];
+					}
+				}
+				return '';
+			};
+			$html = $pick( 'html', 'raw_html' );
+			$css  = $pick( 'css', 'raw_css' );
+			$js   = $pick( 'js', 'raw_js' );
+			if ( '' === trim( $html . $css . $js ) ) {
+				continue;
+			}
+			$out[] = array(
+				'id'       => isset( $section['id'] ) && is_scalar( $section['id'] ) ? (string) $section['id'] : 'section-' . $i,
+				'settings' => array(
+					'raw_html' => $html,
+					'raw_css'  => $css,
+					'raw_js'   => $js,
+				),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Build the Composer Builder document (Uich_CB_Content schema) for a UiChemy file.
+	 *
+	 * Sections go in as the schema-1 section list, which Uich_CB_Content::normalize()
+	 * folds into one html/css/js document, giving each section's JS a block scope
+	 * of its own so two sections declaring the same `const` cannot break the page.
+	 * Page-level code (`page_code.head` / `page_code.body_end`) lands in the
+	 * document's before_head_end_html / before_body_end_html.
+	 *
+	 * @param array $data UiChemy document.
+	 * @return array|WP_Error Normalised document, or an error when it has no content.
+	 */
+	protected function uichemy_builder_document_from_data( array $data ) {
+		if ( $this->is_uichemy_native_export( $data ) ) {
+			$document = Uich_CB_Content::normalize( $data['document'] );
+			if ( '' === trim( implode( '', $document['content'] ) ) ) {
+				return new WP_Error( 'IMPORT_UICHEMY_PAGE_EMPTY', __( 'The UiChemy Builder file has no HTML, CSS or JS.', 'uichemy' ) );
+			}
+			return $document;
+		}
+
+		$sections = $this->uichemy_sections_from_data( $data );
+		if ( empty( $sections ) ) {
+			return new WP_Error( 'IMPORT_UICHEMY_PAGE_EMPTY', __( 'The UiChemy Builder file has no section with HTML, CSS or JS.', 'uichemy' ) );
+		}
+
+		$document = Uich_CB_Content::normalize( array( 'sections' => $sections ) );
+
+		$code = ( isset( $data['page_code'] ) && is_array( $data['page_code'] ) ) ? $data['page_code'] : array();
+		if ( isset( $code['head'] ) && is_scalar( $code['head'] ) ) {
+			$document['content']['before_head_end_html'] = (string) $code['head'];
+		}
+		if ( isset( $code['body_end'] ) && is_scalar( $code['body_end'] ) ) {
+			$document['content']['before_body_end_html'] = (string) $code['body_end'];
+		}
+
+		return $document;
+	}
+
+	/**
+	 * Whether the Composer (UiChemy) Builder can take an import right now.
+	 *
+	 * @return true|WP_Error
+	 */
+	protected function uichemy_builder_ready() {
+		if ( ! class_exists( 'Uich_CB_Content' ) ) {
+			return new WP_Error( 'IMPORT_UICHEMY_BUILDER_MISSING', __( 'The UiChemy Builder is not loaded on this site.', 'uichemy' ) );
+		}
+		if ( class_exists( 'UiChemy_Builder_Context' ) && ! UiChemy_Builder_Context::composer_available() ) {
+			return new WP_Error( 'IMPORT_UICHEMY_BUILDER_OFF', __( 'The UiChemy Builder is switched off. Turn it on in UiChemy > Settings, then retry the import.', 'uichemy' ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Create or update a page whose layout is a UiChemy Builder document.
+	 *
+	 * The page is written through Uich_CB_Content::save_cb_content() — the
+	 * builder's one write gateway — so it is stored, versioned and mirrored to
+	 * post_content exactly like a page built in the editor, and opens there
+	 * straight away. Remote images are copied into the Media Library first.
+	 *
+	 * @param string $page_title Page title.
+	 * @param array  $data       UiChemy document (see is_uichemy_replacement_data()).
+	 * @param string $post_type  page | post.
+	 * @return int|WP_Error Post ID or error.
+	 */
+	protected function create_or_update_uichemy_builder_page( $page_title, array $data, $post_type = 'page' ) {
+		$ready = $this->uichemy_builder_ready();
+		if ( is_wp_error( $ready ) ) {
+			return $ready;
+		}
+
+		$document = $this->uichemy_builder_document_from_data( $data );
+		if ( is_wp_error( $document ) ) {
+			return $document;
+		}
+
+		$post_id = $this->target_post_for_imported_page( $page_title, $post_type );
+		if ( is_wp_error( $post_id ) ) {
+			return $post_id;
+		}
+		$post_id = (int) $post_id;
+
+		// The page now belongs to the UiChemy Builder: an Elementor layout left
+		// from an earlier import would otherwise keep "Edit with Elementor" on it.
+		delete_post_meta( $post_id, '_elementor_data' );
+		delete_post_meta( $post_id, '_elementor_edit_mode' );
+		delete_post_meta( $post_id, '_elementor_template_type' );
+
+		$document = $this->resolve_elementor_assets( $document );
+
+		$saved = Uich_CB_Content::save_cb_content( $post_id, $document );
+		if ( true !== $saved ) {
+			return is_wp_error( $saved ) ? $saved : new WP_Error( 'IMPORT_UICHEMY_PAGE_SAVE_FAILED', __( 'The UiChemy Builder could not save this page.', 'uichemy' ) );
+		}
+
+		$page_settings = ( isset( $data['settings'] ) && is_array( $data['settings'] ) && ! $this->is_uichemy_native_export( $data ) ) ? $data['settings'] : array();
+		if ( $this->is_uichemy_native_export( $data ) && ! empty( $data['template'] ) ) {
+			$page_settings['template'] = (string) $data['template'];
+		}
+		$this->apply_uichemy_page_settings( $post_id, $post_type, $page_settings );
+
+		return $post_id;
+	}
+
+	/**
+	 * Page layout + title visibility from a UiChemy file's `settings`.
+	 *
+	 * `template`: uichemy-canvas (default — what a page built in the editor
+	 * starts on; it still prints the UiChemy Theme Builder header and footer,
+	 * only the theme's own wrapper is left out) | uichemy-full-width | default.
+	 * `hide_title`: bool, default true — the design carries its own heading.
+	 *
+	 * @param int    $post_id   Post ID.
+	 * @param string $post_type Post type.
+	 * @param array  $settings  File settings.
+	 * @return void
+	 */
+	protected function apply_uichemy_page_settings( $post_id, $post_type, array $settings ) {
+		if ( ! class_exists( 'Uich_CB_Page_Settings' ) ) {
+			return;
+		}
+		$allowed  = array( Uich_CB_Page_Settings::TPL_FULL_WIDTH, Uich_CB_Page_Settings::TPL_CANVAS, 'default' );
+		$template = isset( $settings['template'] ) ? sanitize_key( (string) $settings['template'] ) : '';
+		if ( 'page' === $post_type ) {
+			update_post_meta( $post_id, '_wp_page_template', in_array( $template, $allowed, true ) ? $template : Uich_CB_Page_Settings::TPL_CANVAS );
+		}
+		$hide = array_key_exists( 'hide_title', $settings ) ? (bool) $settings['hide_title'] : true;
+		if ( $hide ) {
+			update_post_meta( $post_id, Uich_CB_Page_Settings::META_HIDE_TITLE, '1' );
+		} else {
+			delete_post_meta( $post_id, Uich_CB_Page_Settings::META_HIDE_TITLE );
+		}
+	}
+
+	/**
+	 * Create a Theme Builder template (header, footer, 404, single, archive …)
+	 * from a UiChemy Builder document.
+	 *
+	 * Goes through the same `uichemy/theme_builder/create_template` hook as the
+	 * other builders, with the builder context pinned to Composer for the call,
+	 * so the template is stored as a UiChemy Builder document whatever builder
+	 * the site has selected in its settings. The site setting is not changed.
+	 *
+	 * @param string $title                       Template title.
+	 * @param array  $data                        UiChemy document.
+	 * @param string $type                        UiChemy template type (header, footer, error_404 …).
+	 * @param array  $placement                   Placement passed to the creator.
+	 * @param array  $created_pages_for_nav_links Pages created earlier in this import.
+	 * @return int|WP_Error Post ID or error.
+	 */
+	protected function create_uichemy_builder_template( $title, array $data, $type, $placement, array $created_pages_for_nav_links = array() ) {
+		$ready = $this->uichemy_builder_ready();
+		if ( is_wp_error( $ready ) ) {
+			return $ready;
+		}
+
+		$sections = $this->uichemy_sections_from_data( $data );
+		if ( empty( $sections ) ) {
+			return new WP_Error( 'IMPORT_UICHEMY_TMPL_EMPTY', __( 'The UiChemy Builder template file has no section with HTML, CSS or JS.', 'uichemy' ) );
+		}
+		$merged = $this->merge_composer_widget_settings( wp_list_pluck( $sections, 'settings' ) );
+
+		// Menus live in the header and footer; point their links at the pages this import created.
+		if ( 'header' === $type || 'footer' === $type ) {
+			$nav_map = array_merge(
+				$this->build_nav_menu_filterlabel_permalink_map_from_wp_pages(),
+				$this->build_nav_menu_filterlabel_permalink_map_from_created( $created_pages_for_nav_links )
+			);
+			if ( ! empty( $nav_map ) ) {
+				$merged['raw_html'] = $this->apply_composer_nav_links_to_raw_html( $merged['raw_html'], $nav_map );
+			}
+		}
+
+		// An earlier import's header, footer, 404 or single template is updated in place (same ID).
+		$reuse    = $this->reusable_import_template( $title, $type );
+		$existing = $reuse ? null : $this->find_uichemy_template_by_title_and_type( $title, $type );
+		if ( $existing ) {
+			$this->draft_existing_post_for_reimport( $existing->ID, 'uichemy_template' );
+		}
+		$merged = $this->resolve_elementor_assets( $merged );
+
+		$args = array(
+			'type'          => $type,
+			'title'         => $title,
+			'status'        => 'active',
+			'placement'     => $placement,
+			'html'          => (string) $merged['raw_html'],
+			'css'           => (string) $merged['raw_css'],
+			'js'            => (string) $merged['raw_js'],
+			// Images were already copied into the Media Library above.
+			'upload_images' => false,
+			'source'        => 'uichemy-webpage',
+		);
+
+		$pin = class_exists( 'UiChemy_Builder_Context' ) && class_exists( 'WP_REST_Request' );
+		if ( $pin ) {
+			$request = new WP_REST_Request();
+			$request->set_header( UiChemy_Builder_Context::HEADER, UiChemy_Builder_Context::COMPOSER );
+			UiChemy_Builder_Context::prime_from_request( $request );
+		}
+		try {
+			// Recorded as imported, so the next run can recognise and update it.
+			$result = $this->create_import_template( $args, $reuse );
+		} finally {
+			if ( $pin ) {
+				// Back to whatever the real request pinned (usually nothing).
+				UiChemy_Builder_Context::prime_from_request( null );
+			}
+		}
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		if ( null === $result ) {
+			return new WP_Error( 'IMPORT_UICHEMY_TB_NOT_ACTIVE', __( 'The Theme Builder did not handle the template creation request.', 'uichemy' ) );
+		}
+
+		$post_id = 0;
+		if ( is_array( $result ) && ! empty( $result['post_id'] ) ) {
+			$post_id = (int) $result['post_id'];
+		} elseif ( is_numeric( $result ) ) {
+			$post_id = (int) $result;
+		}
+		if ( $post_id <= 0 ) {
+			return new WP_Error( 'IMPORT_UICHEMY_TMPL_CREATE_FAILED', __( 'The Theme Builder returned no template ID.', 'uichemy' ) );
+		}
 		return $post_id;
 	}
 
@@ -7518,6 +8714,10 @@ class Uich_Webpage_Import {
 			);
 		}
 
+		if ( $this->is_uichemy_replacement_data( $data ) ) {
+			return $this->create_uichemy_builder_template( $title, $data, $type, $placement, $created_pages_for_nav_links );
+		}
+
 		/*
 		 * Gutenberg export: block markup, not an Elementor tree. It goes to the
 		 * Theme Builder as `content`, which the store writes to post_content
@@ -7552,7 +8752,8 @@ class Uich_Webpage_Import {
 
 			// Same re-import behaviour as the Elementor path: an earlier template
 			// with this title+type is drafted, not left active alongside the new one.
-			$existing_block = $this->find_uichemy_template_by_title_and_type( $title, $type );
+			$reuse          = $this->reusable_import_template( $title, $type );
+			$existing_block = $reuse ? null : $this->find_uichemy_template_by_title_and_type( $title, $type );
 			if ( $existing_block ) {
 				$this->draft_existing_post_for_reimport( $existing_block->ID, 'uichemy_template' );
 			}
@@ -7566,7 +8767,8 @@ class Uich_Webpage_Import {
 					'placement' => $placement,
 					'content'   => $post_content,
 					'source'    => 'uichemy-webpage',
-				)
+				),
+				$reuse
 			);
 
 			if ( is_wp_error( $result ) ) {
@@ -7628,7 +8830,8 @@ class Uich_Webpage_Import {
 			$this->apply_composer_nav_links_recursive( $content, $nav_map );
 		}
 
-		$existing = $this->find_uichemy_template_by_title_and_type( $title, $type );
+		$reuse    = $this->reusable_import_template( $title, $type );
+		$existing = $reuse ? null : $this->find_uichemy_template_by_title_and_type( $title, $type );
 		if ( $existing ) {
 			$this->draft_existing_post_for_reimport( $existing->ID, 'uichemy_template' );
 		}
@@ -7706,7 +8909,7 @@ class Uich_Webpage_Import {
 
 		// Create through UiChemy's public hook rather than its internals, so this
 		// keeps working if UiChemy changes its CPT/meta/store implementation.
-		$result = $this->create_import_template( $args );
+		$result = $this->create_import_template( $args, $reuse );
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -7772,7 +8975,8 @@ class Uich_Webpage_Import {
 			}
 			$alt_title = sprintf( '%s %d', $title, $i + 2 );
 
-			$existing = $this->find_uichemy_template_by_title_and_type( $alt_title, $type );
+			$reuse    = $this->reusable_import_template( $alt_title, $type );
+			$existing = $reuse ? null : $this->find_uichemy_template_by_title_and_type( $alt_title, $type );
 			if ( $existing ) {
 				$this->draft_existing_post_for_reimport( $existing->ID, 'uichemy_template' );
 			}
@@ -7790,7 +8994,8 @@ class Uich_Webpage_Import {
 					'html'          => isset( $settings['raw_html'] ) ? (string) $settings['raw_html'] : '',
 					'css'           => isset( $settings['raw_css'] ) ? (string) $settings['raw_css'] : '',
 					'js'            => isset( $settings['raw_js'] ) ? (string) $settings['raw_js'] : '',
-				)
+				),
+				$reuse
 			);
 		}
 	}
@@ -7826,6 +9031,19 @@ class Uich_Webpage_Import {
 			)
 		);
 		foreach ( $templates as $tpl_post ) {
+			// UiChemy Builder header/footer: the HTML lives in the builder document, not in _elementor_data.
+			if ( class_exists( 'Uich_CB_Content' ) && Uich_CB_Content::is_enabled( (int) $tpl_post->ID )
+				&& get_post_meta( $tpl_post->ID, self::META_IMPORTED, true ) ) {
+				$document = Uich_CB_Content::get_cb_content( (int) $tpl_post->ID );
+				if ( isset( $document['content']['html'] ) && is_string( $document['content']['html'] ) ) {
+					$html = $this->apply_composer_nav_links_to_raw_html( $document['content']['html'], $nav_map );
+					if ( $html !== $document['content']['html'] ) {
+						$document['content']['html'] = $html;
+						Uich_CB_Content::save_cb_content( (int) $tpl_post->ID, $document );
+					}
+				}
+				continue;
+			}
 			$raw = get_post_meta( $tpl_post->ID, '_elementor_data', true );
 			if ( empty( $raw ) || ( false === strpos( $raw, 'ItemMenu' ) && false === strpos( $raw, 'composer' ) ) ) {
 				continue;
@@ -8334,20 +9552,9 @@ class Uich_Webpage_Import {
 	 * @return array { needed: bool, status: string }
 	 */
 	protected function ensure_woocommerce_for_import( array $files ) {
-		$needs = false;
-		foreach ( array_keys( $files ) as $filename ) {
-			$lower = strtolower( (string) $filename );
-			// The file is named after the designer's page, so "Product Single.json"
-			// is the same WooCommerce context as "product details.json" — matching
-			// only the canonical spellings left the store uninstalled and the
-			// product template skipped for "needs WooCommerce".
-			$key = $this->theme_builder_template_key( $filename );
-			if ( in_array( $lower, array( 'shop.json', 'product details.json', 'cart.json', 'my cart.json', 'checkout.json' ), true )
-				|| in_array( $key, array( 'shop.json', 'shop home.json', 'product listing.json', 'product details.json', 'order details.json' ), true ) ) {
-				$needs = true;
-				break;
-			}
-		}
+		$needs = $this->filenames_require_woocommerce( array_keys( $files ) );
+		// Cleanup re-applies the coming-soon opt-out only when this import activated the store.
+		delete_option( 'uich_webpage_woo_activated_by_import' );
 
 		if ( ! $needs ) {
 			return array( 'needed' => false, 'status' => 'not-needed' );
@@ -8360,8 +9567,50 @@ class Uich_Webpage_Import {
 		// Shop/Cart/Checkout/My Account pages and registers the product
 		// taxonomies and endpoints. Both are wanted: the page settings step
 		// later repoints those options at the imported designs.
-		$ok = $this->ensure_plugin_active_generic( 'woocommerce/woocommerce.php', 'woocommerce' );
+		// Only a fresh install is "ours": an installed-but-inactive store keeps its own Site visibility.
+		$was_installed = file_exists( WP_PLUGIN_DIR . '/woocommerce/woocommerce.php' );
+		$ok            = $this->ensure_plugin_active_generic( 'woocommerce/woocommerce.php', 'woocommerce' );
+		if ( $ok && ! $was_installed ) {
+			update_option( 'uich_webpage_woo_activated_by_import', 1, false );
+		}
+		return $this->ensure_woocommerce_for_import_result( $ok );
+	}
 
+	/**
+	 * Whether a set of page/file names implies a WooCommerce store (Shop, Cart, Checkout, Product details).
+	 *
+	 * @param string[] $filenames Stored filenames ("Shop.json") or page names ("Shop").
+	 * @return bool
+	 */
+	protected function filenames_require_woocommerce( array $filenames ) {
+		$needs = false;
+		foreach ( $filenames as $filename ) {
+			$filename = (string) $filename;
+			if ( '' !== $filename && '.json' !== strtolower( substr( $filename, -5 ) ) ) {
+				$filename .= '.json';
+			}
+			$lower = strtolower( (string) $filename );
+			// The file is named after the designer's page, so "Product Single.json"
+			// is the same WooCommerce context as "product details.json" — matching
+			// only the canonical spellings left the store uninstalled and the
+			// product template skipped for "needs WooCommerce".
+			$key = $this->theme_builder_template_key( $filename );
+			if ( in_array( $lower, array( 'shop.json', 'product details.json', 'cart.json', 'my cart.json', 'checkout.json' ), true )
+				|| in_array( $key, array( 'shop.json', 'shop home.json', 'product listing.json', 'product details.json', 'order details.json' ), true ) ) {
+				$needs = true;
+				break;
+			}
+		}
+		return $needs;
+	}
+
+	/**
+	 * Result of the WooCommerce install step, with the failure report.
+	 *
+	 * @param bool $ok Whether WooCommerce is active now.
+	 * @return array { needed: bool, status: string }
+	 */
+	protected function ensure_woocommerce_for_import_result( $ok ) {
 		if ( ! $ok ) {
 			$reason      = $this->get_last_plugin_install_error();
 			$reason_text = is_wp_error( $reason ) ? trim( $reason->get_error_message() ) : '';
@@ -12652,13 +13901,201 @@ class Uich_Webpage_Import {
 		if ( preg_match_all( '#<style\b([^>]*)>(.*?)</style\s*>#is', $data, $blocks, PREG_SET_ORDER ) ) {
 			foreach ( $blocks as $block ) {
 				// Only an id is carried over (the globals block is found by it).
-				$id      = preg_match( '/\bid\s*=\s*["\']?([A-Za-z0-9_-]+)/', $block[1], $im ) ? ' id="' . $im[1] . '"' : '';
+				$id      = preg_match( '/(?<![\w-])id\s*=\s*["\']?([A-Za-z0-9_-]+)/', $block[1], $im ) ? ' id="' . $im[1] . '"' : '';
 				$styles .= '<style' . $id . ">\n" . trim( str_ireplace( '</style', '< /style', $block[2] ) ) . "\n</style>\n";
 			}
 			$data = (string) preg_replace( '#<style\b[^>]*>.*?</style\s*>#is', '', $data );
 		}
 		$rest = trim( wp_kses_post( $data ) );
 		return trim( $styles . $rest );
+	}
+
+	/**
+	 * Serve the Google Fonts the imported head/footer code links from this site.
+	 *
+	 * Each fonts.googleapis.com stylesheet URL in the code (<link href> or
+	 * @import) is replaced by a local copy under uploads/uichemy-fonts/, with
+	 * its font files downloaded next to it, so visitors' browsers never contact
+	 * Google. A URL whose copy cannot be made keeps pointing at Google.
+	 *
+	 * @param mixed $code Site custom code ({ head, footer }).
+	 * @return mixed
+	 */
+	protected function localize_google_fonts_in_site_code( $code ) {
+		if ( ! is_array( $code ) ) {
+			return $code;
+		}
+		foreach ( $code as $key => $value ) {
+			if ( ! is_string( $value ) || false === stripos( $value, 'fonts.googleapis.com' ) ) {
+				continue;
+			}
+			$all_local = true;
+			if ( preg_match_all( '#https?://fonts\.googleapis\.com/css2?\?[^"\'\s)<>]+#i', $value, $m ) ) {
+				foreach ( array_unique( $m[0] ) as $remote ) {
+					$local = $this->localize_google_font_stylesheet( html_entity_decode( $remote, ENT_QUOTES ) );
+					if ( '' === $local ) {
+						$all_local = false;
+						continue;
+					}
+					$value = str_replace( $remote, esc_url( $local ), $value );
+				}
+			}
+			// Nothing is fetched from Google any more: its preconnect hints only cost a connection.
+			if ( $all_local ) {
+				$value = (string) preg_replace( '#<link\b(?=[^>]*\brel\s*=\s*["\']?(?:preconnect|dns-prefetch))(?=[^>]*fonts\.(?:googleapis|gstatic)\.com)[^>]*>\s*#i', '', $value );
+			}
+			$code[ $key ] = $value;
+		}
+		return $code;
+	}
+
+	/**
+	 * Copy one Google Fonts stylesheet and its font files into uploads.
+	 *
+	 * @param string $url fonts.googleapis.com stylesheet URL.
+	 * @return string Local stylesheet URL, or '' on failure.
+	 */
+	protected function localize_google_font_stylesheet( $url ) {
+		$url = esc_url_raw( $url );
+		if ( 'fonts.googleapis.com' !== strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) ) {
+			return '';
+		}
+		$url = set_url_scheme( $url, 'https' );
+
+		$uploads = wp_upload_dir();
+		if ( ! empty( $uploads['error'] ) ) {
+			return '';
+		}
+		$dir      = trailingslashit( $uploads['basedir'] ) . 'uichemy-fonts';
+		$base_url = trailingslashit( $uploads['baseurl'] ) . 'uichemy-fonts';
+		$css_name = md5( $url ) . '.css';
+		if ( file_exists( $dir . '/' . $css_name ) ) {
+			return $base_url . '/' . $css_name;
+		}
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return '';
+		}
+
+		// A current browser user agent, so Google serves woff2.
+		$args = array(
+			'timeout'    => 15,
+			'user-agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+		);
+		$response = wp_safe_remote_get( $url, $args );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return '';
+		}
+		$css = (string) wp_remote_retrieve_body( $response );
+		if ( '' === $css || false === stripos( $css, '@font-face' ) ) {
+			return '';
+		}
+
+		if ( ! preg_match_all( '#url\(\s*["\']?(https://fonts\.gstatic\.com/[^"\')\s]+)["\']?\s*\)#i', $css, $m ) ) {
+			return '';
+		}
+		$files = array_unique( $m[1] );
+		if ( count( $files ) > 100 ) {
+			return '';
+		}
+		foreach ( $files as $font_url ) {
+			$font_url = esc_url_raw( $font_url );
+			if ( 'fonts.gstatic.com' !== strtolower( (string) wp_parse_url( $font_url, PHP_URL_HOST ) ) ) {
+				return '';
+			}
+			$ext = strtolower( pathinfo( (string) wp_parse_url( $font_url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
+			if ( ! in_array( $ext, array( 'woff2', 'woff', 'ttf', 'otf' ), true ) ) {
+				return '';
+			}
+			$font_name = md5( $font_url ) . '.' . $ext;
+			if ( ! file_exists( $dir . '/' . $font_name ) ) {
+				$font = wp_safe_remote_get( $font_url, array( 'timeout' => 15 ) );
+				if ( is_wp_error( $font ) || 200 !== (int) wp_remote_retrieve_response_code( $font ) ) {
+					return '';
+				}
+				$body = (string) wp_remote_retrieve_body( $font );
+				if ( '' === $body || strlen( $body ) > 5 * MB_IN_BYTES || ! $this->write_font_file( $dir . '/' . $font_name, $body ) ) {
+					return '';
+				}
+			}
+			$css = str_replace( $font_url, $base_url . '/' . $font_name, $css );
+		}
+
+		if ( ! $this->write_font_file( $dir . '/' . $css_name, $css ) ) {
+			return '';
+		}
+		return $base_url . '/' . $css_name;
+	}
+
+	/**
+	 * Write a file under uploads through the WordPress filesystem API.
+	 *
+	 * @param string $path    Absolute path.
+	 * @param string $content File content.
+	 * @return bool
+	 */
+	protected function write_font_file( $path, $content ) {
+		global $wp_filesystem;
+		if ( ! function_exists( 'WP_Filesystem' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		if ( ! WP_Filesystem() || ! $wp_filesystem ) {
+			return false;
+		}
+		return (bool) $wp_filesystem->put_contents( $path, $content, FS_CHMOD_FILE );
+	}
+
+	/**
+	 * Merge imported site custom code into the site's existing code.
+	 *
+	 * The option holds `{ head, footer }` strings. The imported part of each is
+	 * wrapped in marker comments so a later import replaces only that part; the
+	 * site's own code outside the markers keeps running. Tags the site already
+	 * carries verbatim are not duplicated, and when the project brings its own
+	 * `#uichemy-globals` block the site's older one is dropped (the project's
+	 * globals win; the original is in the *_backup option).
+	 *
+	 * @param mixed $existing Current option value.
+	 * @param mixed $imported Imported (already gated) code.
+	 * @return mixed Merged value.
+	 */
+	public static function merge_site_custom_code( $existing, $imported ) {
+		if ( ! is_array( $imported ) ) {
+			return $imported;
+		}
+		$existing  = is_array( $existing ) ? $existing : array();
+		$merged    = $existing;
+		$start     = '<!-- uichemy-import:start -->';
+		$end       = '<!-- uichemy-import:end -->';
+		$marked_re = '#\s*' . preg_quote( $start, '#' ) . '.*?' . preg_quote( $end, '#' ) . '\s*#s';
+		$tag_re    = '#<(style|script)\b[^>]*>.*?</\1\s*>|<(?:link|meta)\b[^>]*>#is';
+		$globals   = '#<style\b[^>]*(?<![\w-])id\s*=\s*["\']?uichemy-globals\b[^>]*>.*?</style\s*>\s*#is';
+
+		foreach ( $imported as $key => $code ) {
+			if ( ! is_string( $code ) ) {
+				$merged[ $key ] = $code;
+				continue;
+			}
+			$own = isset( $existing[ $key ] ) && is_string( $existing[ $key ] ) ? $existing[ $key ] : '';
+			// Drop what a previous import added; the site's own code stays.
+			$own  = (string) preg_replace( $marked_re, "\n", $own );
+			$code = trim( $code );
+			if ( '' !== $code ) {
+				if ( preg_match( $globals, $code ) ) {
+					$own = (string) preg_replace( $globals, '', $own );
+				}
+				if ( false !== strpos( $own, $code ) ) {
+					$own = str_replace( $code, '', $own );
+				} elseif ( preg_match_all( $tag_re, $code, $tags ) ) {
+					foreach ( array_unique( $tags[0] ) as $tag ) {
+						$own = str_replace( $tag, '', $own );
+					}
+				}
+			}
+			$own            = trim( $own );
+			$block          = '' !== $code ? $start . "\n" . $code . "\n" . $end : '';
+			$merged[ $key ] = trim( $own . ( '' !== $own && '' !== $block ? "\n" : '' ) . $block );
+		}
+		return $merged;
 	}
 
 	/**
@@ -13012,6 +14449,52 @@ class Uich_Webpage_Import {
 	}
 
 	/**
+	 * When a downloaded file is an .ico, replace it with the largest PNG it
+	 * embeds. WordPress rejects .ico uploads (its real type is
+	 * image/vnd.microsoft.icon), so a favicon.ico could never become the site
+	 * icon. Icons holding only bitmap (BMP) entries are left as they are.
+	 *
+	 * @param string $file Path of the downloaded temp file.
+	 * @return bool True when the file was rewritten as a PNG.
+	 */
+	protected function extract_png_from_ico( $file ) {
+		// Check the 4-byte header before reading the whole file: most downloads are not icons.
+		$fh = @fopen( $file, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( ! $fh ) {
+			return false;
+		}
+		$head = fread( $fh, 4 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		if ( "\x00\x00\x01\x00" !== $head ) {
+			return false;
+		}
+		$data = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( ! is_string( $data ) || strlen( $data ) < 22 ) {
+			return false;
+		}
+		$count = unpack( 'v', substr( $data, 4, 2 ) )[1];
+		$best  = '';
+		$area  = -1;
+		for ( $i = 0; $i < $count && 6 + ( $i + 1 ) * 16 <= strlen( $data ); $i++ ) {
+			$entry = unpack( 'Cw/Ch/Cc/Cr/vp/vb/Vsize/Voffset', substr( $data, 6 + $i * 16, 16 ) );
+			$png   = substr( $data, $entry['offset'], $entry['size'] );
+			if ( "\x89PNG\r\n\x1a\n" !== substr( $png, 0, 8 ) ) {
+				continue;
+			}
+			// A width/height byte of 0 means 256.
+			$size = ( $entry['w'] ? $entry['w'] : 256 ) * ( $entry['h'] ? $entry['h'] : 256 );
+			if ( $size > $area ) {
+				$area = $size;
+				$best = $png;
+			}
+		}
+		if ( '' === $best ) {
+			return false;
+		}
+		return false !== file_put_contents( $file, $best ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	}
+
+	/**
 	 * Import a single remote image into Media Library. Deduplicates by source URL hash (_uich_webpage_source meta).
 	 *
 	 * @param string $url Remote image URL.
@@ -13091,7 +14574,10 @@ class Uich_Webpage_Import {
 		$path = wp_parse_url( $url, PHP_URL_PATH );
 		$name = $path ? basename( $path ) : 'image';
 		$name = sanitize_file_name( $name );
-		if ( ! preg_match( '/\.(jpg|jpeg|png|gif|webp|svg)$/i', $name ) ) {
+		if ( $this->extract_png_from_ico( $tmp ) ) {
+			// WordPress refuses .ico uploads; the file now holds the icon's PNG.
+			$name = preg_replace( '/\.ico$/i', '', $name ) . '.png';
+		} elseif ( ! preg_match( '/\.(jpg|jpeg|png|gif|webp|svg)$/i', $name ) ) {
 			$name .= '.png';
 		}
 
@@ -13391,7 +14877,7 @@ class Uich_Webpage_Import {
 				$value = $map[ $value ]['url'];
 			} elseif ( is_string( $value ) && ! empty( $pairs ) && $this->is_html_with_urls( $value ) ) {
 				// Images inside HTML, found by scan_elementor_assets().
-				$value = strtr( $value, $pairs );
+				$value = $this->add_attachment_class_to_imgs( strtr( $value, $pairs ), $map );
 			}
 			if ( is_array( $value ) && isset( $value['url'] ) && isset( $map[ $value['url'] ] ) ) {
 				$original_url = $value['url'];
@@ -13404,6 +14890,50 @@ class Uich_Webpage_Import {
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Tag each <img> whose src is now a local attachment with `wp-image-{id}`,
+	 * the class wp_filter_content_tags() needs before it adds srcset/sizes.
+	 *
+	 * @param string $html HTML with local URLs already swapped in.
+	 * @param array  $map  Original URL => array( 'id' => int, 'url' => string ).
+	 * @return string
+	 */
+	protected function add_attachment_class_to_imgs( $html, $map ) {
+		if ( false === stripos( $html, '<img' ) ) {
+			return $html;
+		}
+		$ids = array();
+		foreach ( $map as $to ) {
+			if ( ! empty( $to['id'] ) && ! empty( $to['url'] ) && is_string( $to['url'] ) ) {
+				$ids[ $to['url'] ] = (int) $to['id'];
+			}
+		}
+		if ( empty( $ids ) ) {
+			return $html;
+		}
+		$out = preg_replace_callback(
+			'/<img\b[^>]*>/i',
+			static function ( $m ) use ( $ids ) {
+				$tag = $m[0];
+				if ( preg_match( '/(?<![\w-])class\s*=\s*(["\'])[^"\']*\bwp-image-\d+/i', $tag )
+					|| ! preg_match( '/(?<![\w-])src\s*=\s*(["\'])\s*([^"\']+?)\s*\1/i', $tag, $src ) ) {
+					return $tag;
+				}
+				$url = html_entity_decode( $src[2], ENT_QUOTES );
+				if ( empty( $ids[ $url ] ) ) {
+					return $tag;
+				}
+				$class = 'wp-image-' . $ids[ $url ];
+				if ( preg_match( '/(?<![\w-])class\s*=\s*(["\'])/i', $tag ) ) {
+					return preg_replace( '/((?<![\w-])class\s*=\s*(["\']))/i', '$1' . $class . ' ', $tag, 1 );
+				}
+				return preg_replace( '/^<img\b/i', '<img class="' . $class . '"', $tag, 1 );
+			},
+			$html
+		);
+		return is_string( $out ) ? $out : $html;
 	}
 
 	/**
@@ -13679,12 +15209,28 @@ class Uich_Webpage_Import {
 		// Handle navbar / footer — import as Theme Builder templates (UiChemy for Elementor, Nexter Extension for Gutenberg).
 		if ( in_array( $type, array( 'navbar', 'footer' ), true ) ) {
 			$fn    = $type . '.json';
-			$found = $this->find_file_key( $files, $fn );
+			$found = null;
+			// A navbar variant exported as its own file ("A-Nav 2.json") is read from that file.
+			if ( 'navbar' === $type && 0 !== strcasecmp( $page_name, 'navbar' ) ) {
+				$found = $this->find_file_key( $files, $page_name . '.json' );
+			}
+			if ( ! $found ) {
+				$found = $this->find_file_key( $files, $fn );
+			}
+			if ( $found && 'navbar' === $type ) {
+				$nav_skip = $this->navbar_import_skip( $page_name, $files[ $found ] );
+				if ( $nav_skip ) {
+					return $nav_skip;
+				}
+			}
 			if ( ! $found ) {
 				return array(
 					'success' => false,
 					'message' => $fn . ' not found in stored data.',
 				);
+			}
+			if ( ! $this->import_data_has_content( $files[ $found ] ) ) {
+				return $this->empty_design_skip( $page_name );
 			}
 			$section = ( 'navbar' === $type ) ? 'header' : 'footer';
 
@@ -13740,6 +15286,9 @@ class Uich_Webpage_Import {
 				$this->enable_widgets_for_single_file( array( 'content' => $variant['content'] ) );
 			}
 			$this->clear_elementor_files_cache();
+			if ( 'navbar' === $type ) {
+				$this->record_navbar_import( $page_name, $files[ $found ] );
+			}
 			$response = array(
 				'success'        => true,
 				'post_id'        => $primary_id,
@@ -13763,6 +15312,9 @@ class Uich_Webpage_Import {
 					'success' => false,
 					'message' => '404.json not found in stored data.',
 				);
+			}
+			if ( ! $this->import_data_has_content( $files[ $found ] ) ) {
+				return $this->empty_design_skip( $page_name );
 			}
 			$post_id = $this->create_or_update_theme_builder_template( $page_name, $files[ $found ], '', '', 'page-404', array() );
 			if ( is_wp_error( $post_id ) ) {
@@ -14053,6 +15605,27 @@ class Uich_Webpage_Import {
 			);
 		}
 
+		// A header design exported as a page ("A-Nav"), or a page with no content: no page is created.
+		$skip_reason = '';
+		if ( $this->is_header_design_name( $page_name ) ) {
+			$skip_reason = 'header_design';
+		} elseif ( empty( $files[ $filename ] ) || ! $this->import_data_has_content( $files[ $filename ] ) ) {
+			$skip_reason = 'no_content';
+		}
+		if ( '' !== $skip_reason ) {
+			return array(
+				'success' => false,
+				'skipped' => true,
+				'reason'  => $skip_reason,
+				'title'   => $page_name,
+				'message' => 'header_design' === $skip_reason
+					/* translators: %s: page name. */
+					? sprintf( __( '%s is a header design, not a page. No page was created.', 'uichemy' ), $page_name )
+					/* translators: %s: page name. */
+					: sprintf( __( '%s has no content. No page was created.', 'uichemy' ), $page_name ),
+			);
+		}
+
 		$post_id = $this->create_or_update_elementor_page( $page_name, $files[ $filename ] );
 		if ( is_wp_error( $post_id ) ) {
 			return new WP_Error( 'IMPORT_PAGE_CREATION_FAILED', $post_id->get_error_message(), array( 'status' => 500 ) );
@@ -14103,6 +15676,12 @@ class Uich_Webpage_Import {
 	 * @return WP_REST_Response
 	 */
 	public function rest_apply_plugin_settings( WP_REST_Request $request ) {
+		// A UiChemy Builder import does not use Elementor, so its settings
+		// (unfiltered uploads, experiments, kit width) are not changed.
+		if ( $this->is_uichemy_builder_import() ) {
+			$this->cleanup_stale_import_options();
+			return rest_ensure_response( array( 'success' => true ) );
+		}
 		if ( $this->is_elementor_active() ) {
 			update_option( 'elementor_unfiltered_files_upload', 1 );
 			update_option( 'elementor_load_fa4_shim', 'yes' );
@@ -14296,6 +15875,8 @@ class Uich_Webpage_Import {
 			}
 		}
 
+		$report['store_pages'] = count( $by_option );
+
 		foreach ( $by_option as $option => $page ) {
 			$current = (int) get_option( $option );
 			if ( $current === (int) $page->ID ) {
@@ -14304,6 +15885,22 @@ class Uich_Webpage_Import {
 			}
 			update_option( $option, (int) $page->ID );
 			$report['set'][ $option ] = array( 'post_id' => (int) $page->ID, 'title' => $page->post_title );
+			$this->draft_replaced_woocommerce_default_page( $current, (int) $page->ID );
+		}
+
+		// The Shop page shows the product archive template: its SEO comes from that
+		// design's page settings ("Shop" / "Shop Home") when the page has none of its own.
+		$shop_id = (int) get_option( 'woocommerce_shop_page_id' );
+		if ( $shop_id > 0 && class_exists( 'Uich_SEO_Record' ) && $this->is_created_by_import( $shop_id ) ) {
+			$shop_rec = Uich_SEO_Record::get( $shop_id );
+			if ( empty( $shop_rec['fields']['title'] ) && empty( $shop_rec['fields']['description'] ) ) {
+				foreach ( array( get_the_title( $shop_id ), 'Shop', 'Shop Home' ) as $shop_name ) {
+					if ( $this->import_page_settings( $shop_name ) ) {
+						$this->apply_page_seo_from_import( $shop_name, $shop_id );
+						break;
+					}
+				}
+			}
 		}
 
 		$repaired = $this->repair_missing_woocommerce_pages( $map );
@@ -14326,6 +15923,52 @@ class Uich_Webpage_Import {
 		}
 
 		return $report;
+	}
+
+	/**
+	 * Draft WooCommerce's own default page (Cart, Checkout, …) once its option points at the imported design,
+	 * so the site does not keep two published Cart pages. Only a page WooCommerce created: never one this
+	 * or an earlier import wrote, and never one a person made.
+	 *
+	 * @param int $old_id Page the option pointed at before.
+	 * @param int $new_id Imported page it points at now.
+	 * @return void
+	 */
+	protected function draft_replaced_woocommerce_default_page( $old_id, $new_id ) {
+		$old_id = (int) $old_id;
+		if ( $old_id <= 0 || $old_id === (int) $new_id ) {
+			return;
+		}
+		$old = get_post( $old_id );
+		if ( ! $old || 'page' !== $old->post_type || 'publish' !== $old->post_status ) {
+			return;
+		}
+		if ( get_post_meta( $old_id, self::META_IMPORTED, true ) ) {
+			return;
+		}
+		// WooCommerce's installer creates these from its block/shortcode content; a hand-made page is left alone.
+		$content      = (string) $old->post_content;
+		$woo_markers  = array( 'wp:woocommerce/', '[woocommerce_', 'wp:shortcode -->[woocommerce' );
+		$made_by_woo  = false;
+		foreach ( $woo_markers as $marker ) {
+			if ( false !== strpos( $content, $marker ) ) {
+				$made_by_woo = true;
+				break;
+			}
+		}
+		// An empty page cannot be told apart from one a person made: leave it.
+		if ( ! $made_by_woo ) {
+			return;
+		}
+		if ( ! current_user_can( 'edit_post', $old_id ) ) {
+			return;
+		}
+		wp_update_post(
+			array(
+				'ID'          => $old_id,
+				'post_status' => 'draft',
+			)
+		);
 	}
 
 	/**
@@ -14505,9 +16148,542 @@ class Uich_Webpage_Import {
 		// Site icon, SEO site settings and the front page's meta title: once every page exists.
 		$seo = $this->apply_site_seo_from_import();
 
-		$this->cleanup_stale_import_options();
+		// Every page exists now: point body links at them and give the site a menu.
+		$this->remap_imported_page_body_links( $this->imported_page_ids_this_run() );
+		$this->refresh_uichemy_header_nav_links();
+		$this->ensure_import_nav_menu();
 
-		return rest_ensure_response( array( 'success' => true, 'woocommerce' => $woo, 'seo' => $seo ) );
+		// WooCommerce can switch coming-soon back on during its own setup; re-apply when this import activated it.
+		if ( class_exists( 'WooCommerce' ) && get_option( 'uich_webpage_woo_activated_by_import' ) ) {
+			$this->disable_woocommerce_coming_soon();
+		}
+
+		$warnings = array();
+
+		// A store that was already active keeps its own Site visibility setting; say why its pages are hidden.
+		$import_meta = get_option( self::OPTION_IMPORT_META, array() );
+		$has_store   = ! empty( $woo['pages']['store_pages'] )
+			|| ( is_array( $import_meta ) && ! empty( $import_meta['requiresWooCommerce'] ) );
+		if ( $has_store && class_exists( 'WooCommerce' ) && 'yes' === get_option( 'woocommerce_coming_soon' ) ) {
+			$warnings[] = array(
+				'code'    => 'woocommerce_coming_soon',
+				'message' => __( 'Your store is in "Coming soon" mode, so visitors cannot see the shop pages yet. Turn it off in WooCommerce > Settings > Site visibility.', 'uichemy' ),
+				'url'     => admin_url( 'admin.php?page=wc-settings&tab=site-visibility' ),
+			);
+		}
+
+		$this->cleanup_stale_import_options();
+		delete_option( 'uich_webpage_header_import_state' );
+
+		$this->stamp_imported_pages_baseline();
+
+		return rest_ensure_response(
+			array(
+				'success'       => true,
+				'woocommerce'   => $woo,
+				'seo'           => $seo,
+				'warnings'      => $warnings,
+			)
+		);
+	}
+
+	/**
+	 * Published imported pages keyed by slug and by sanitized title.
+	 *
+	 * @return array<string, string> Key => permalink.
+	 */
+	protected function imported_page_link_targets() {
+		$targets = array();
+		foreach ( $this->imported_page_ids_for_edit_check() as $post_id ) {
+			if ( 'publish' !== get_post_status( $post_id ) ) {
+				continue;
+			}
+			$url = get_permalink( $post_id );
+			if ( ! $url ) {
+				continue;
+			}
+			$keys = array( (string) get_post_field( 'post_name', $post_id ), sanitize_title( get_the_title( $post_id ) ) );
+			foreach ( $keys as $key ) {
+				if ( '' !== $key && ! isset( $targets[ $key ] ) ) {
+					$targets[ $key ] = $url;
+				}
+			}
+		}
+		return $targets;
+	}
+
+	/**
+	 * Resolve a root-relative href from an export ("/about/", "/contact/#form")
+	 * to the imported page it names on this site.
+	 *
+	 * @param string $href    Href as exported.
+	 * @param array  $targets Map from imported_page_link_targets().
+	 * @return string Permalink (with the original fragment), or '' to leave it.
+	 */
+	protected function resolve_imported_body_href( $href, array $targets ) {
+		$href = trim( (string) $href );
+		if ( ! isset( $href[0] ) || '/' !== $href[0] || 0 === strpos( $href, '//' ) ) {
+			return '';
+		}
+		$path = trim( (string) wp_parse_url( $href, PHP_URL_PATH ), '/' );
+		$frag = (string) wp_parse_url( $href, PHP_URL_FRAGMENT );
+		$url  = '';
+		if ( '' === $path ) {
+			$url = home_url( '/' );
+		} else {
+			$slug = sanitize_title( basename( $path ) );
+			if ( isset( $targets[ $slug ] ) ) {
+				$url = $targets[ $slug ];
+			} else {
+				$page = get_page_by_path( $path );
+				if ( $page && 'publish' === $page->post_status ) {
+					$url = (string) get_permalink( $page );
+				}
+			}
+		}
+		if ( '' === $url ) {
+			return '';
+		}
+		return '' !== $frag ? $url . '#' . $frag : $url;
+	}
+
+	/**
+	 * Rewrite root-relative links in markup: href attributes, and "url" values in
+	 * block-comment JSON (plain or with escaped slashes).
+	 *
+	 * @param string $markup  HTML / block markup.
+	 * @param array  $targets Map from imported_page_link_targets().
+	 * @return string
+	 */
+	protected function rewrite_imported_body_links( $markup, array $targets ) {
+		$markup = (string) $markup;
+		if ( '' === $markup || ( false === strpos( $markup, 'href' ) && false === strpos( $markup, '"url"' ) ) ) {
+			return $markup;
+		}
+		$out = preg_replace_callback(
+			'#(\bhref\s*=\s*)(["\'])(/(?!/)[^"\']*)\2#i',
+			function ( $m ) use ( $targets ) {
+				$url = $this->resolve_imported_body_href( html_entity_decode( $m[3], ENT_QUOTES ), $targets );
+				return '' === $url ? $m[0] : $m[1] . $m[2] . esc_url( $url ) . $m[2];
+			},
+			$markup
+		);
+		$markup = null === $out ? $markup : $out;
+		$out    = preg_replace_callback(
+			'#("url"\s*:\s*")((?:\\\\)?/(?!(?:\\\\)?/)[^"]*)"#',
+			function ( $m ) use ( $targets ) {
+				$escaped = false !== strpos( $m[2], '\\/' );
+				$url     = $this->resolve_imported_body_href( str_replace( '\\/', '/', $m[2] ), $targets );
+				if ( '' === $url ) {
+					return $m[0];
+				}
+				$url = esc_url_raw( $url );
+				return $m[1] . ( $escaped ? str_replace( '/', '\\/', $url ) : $url ) . '"';
+			},
+			$markup
+		);
+		return null === $out ? $markup : $out;
+	}
+
+	/**
+	 * Walk decoded Elementor data and rewrite root-relative links in it.
+	 *
+	 * @param mixed  $data    Elementor data (by reference).
+	 * @param array  $targets Map from imported_page_link_targets().
+	 * @param string $key     Key of $data in its parent.
+	 * @return void
+	 */
+	protected function rewrite_imported_body_links_recursive( &$data, array $targets, $key = '' ) {
+		if ( is_array( $data ) ) {
+			foreach ( $data as $k => &$value ) {
+				$this->rewrite_imported_body_links_recursive( $value, $targets, (string) $k );
+			}
+			unset( $value );
+			return;
+		}
+		if ( ! is_string( $data ) || '' === $data ) {
+			return;
+		}
+		if ( 'url' === $key ) {
+			$url = $this->resolve_imported_body_href( $data, $targets );
+			if ( '' !== $url ) {
+				$data = esc_url_raw( $url );
+			}
+			return;
+		}
+		if ( false !== strpos( $data, 'href' ) ) {
+			$data = $this->rewrite_imported_body_links( $data, $targets );
+		}
+	}
+
+	/**
+	 * Point root-relative links in imported page bodies ("/about/", "/contact/")
+	 * at the pages this import created. The export's paths assume pretty
+	 * permalinks at the domain root; on plain permalinks or a subfolder install
+	 * they land on the home page or a 404. Only the pages this run created or
+	 * updated are rewritten.
+	 *
+	 * @param int[] $page_ids Page IDs this run created or updated.
+	 * @return void
+	 */
+	protected function remap_imported_page_body_links( array $page_ids ) {
+		$targets = empty( $page_ids ) ? array() : $this->imported_page_link_targets();
+		if ( empty( $targets ) ) {
+			return;
+		}
+		foreach ( array_unique( array_map( 'intval', $page_ids ) ) as $post_id ) {
+			if ( $post_id <= 0 || 'page' !== get_post_type( $post_id ) ) {
+				continue;
+			}
+			if ( ! current_user_can( 'edit_post', $post_id ) ) {
+				continue;
+			}
+
+			// UiChemy Builder document.
+			if ( class_exists( 'Uich_CB_Content' ) && Uich_CB_Content::is_enabled( $post_id ) ) {
+				$document = Uich_CB_Content::get_cb_content( $post_id );
+				if ( isset( $document['content']['html'] ) ) {
+					$html = $this->rewrite_imported_body_links( $document['content']['html'], $targets );
+					if ( $html !== $document['content']['html'] ) {
+						$document['content']['html'] = $html;
+						Uich_CB_Content::save_cb_content( $post_id, $document );
+					}
+				}
+				continue;
+			}
+
+			// Elementor layout.
+			$raw = get_post_meta( $post_id, '_elementor_data', true );
+			if ( is_string( $raw ) && '' !== $raw ) {
+				$data = json_decode( $raw, true );
+				if ( is_array( $data ) ) {
+					$before = $data;
+					$this->rewrite_imported_body_links_recursive( $data, $targets );
+					if ( $data !== $before ) {
+						update_post_meta( $post_id, '_elementor_data', wp_slash( wp_json_encode( $data ) ) );
+					}
+				}
+				continue;
+			}
+
+			// Block markup.
+			$content = (string) get_post_field( 'post_content', $post_id, 'raw' );
+			$next    = $this->rewrite_imported_body_links( $content, $targets );
+			if ( $next !== $content ) {
+				wp_update_post(
+					wp_slash(
+						array(
+							'ID'           => $post_id,
+							'post_content' => $next,
+						)
+					)
+				);
+			}
+		}
+	}
+
+	/**
+	 * Page IDs in the project's page order (meta.pageOrder from the page picker,
+	 * else meta.pages); pages not named there keep their order after them.
+	 *
+	 * @param int[] $page_ids Page IDs.
+	 * @return int[]
+	 */
+	protected function sort_page_ids_by_project_order( array $page_ids ) {
+		$meta  = get_option( self::OPTION_IMPORT_META, array() );
+		$names = array();
+		foreach ( array( 'pageOrder', 'pages' ) as $key ) {
+			if ( empty( $meta[ $key ] ) || ! is_array( $meta[ $key ] ) ) {
+				continue;
+			}
+			foreach ( $meta[ $key ] as $entry ) {
+				$name = is_string( $entry ) ? $entry : ( is_array( $entry ) ? ( $entry['pageName'] ?? ( $entry['name'] ?? '' ) ) : '' );
+				$name = $this->normalize_nav_menu_filterlabel( (string) $name );
+				if ( '' !== $name && ! isset( $names[ $name ] ) ) {
+					$names[ $name ] = count( $names );
+				}
+			}
+			if ( $names ) {
+				break;
+			}
+		}
+		if ( ! $names ) {
+			return $page_ids;
+		}
+		$keyed = array();
+		foreach ( array_values( $page_ids ) as $i => $id ) {
+			$title   = $this->normalize_nav_menu_filterlabel( (string) get_post_field( 'post_title', $id ) );
+			$rank    = isset( $names[ $title ] ) ? $names[ $title ] : count( $names ) + $i;
+			$keyed[] = array( $rank, $i, (int) $id );
+		}
+		sort( $keyed );
+		return array_column( $keyed, 2 );
+	}
+
+	/**
+	 * Give the site a navigation menu of the imported pages.
+	 *
+	 * Creates "Main Menu" when no menu of that name exists, and assigns it to the
+	 * active theme's first registered location when that location is empty. A
+	 * menu an earlier import created gets the pages it is missing; any other
+	 * menu, and any location already assigned, is left alone.
+	 *
+	 * @return void
+	 */
+	protected function ensure_import_nav_menu() {
+		if ( ! current_user_can( 'edit_theme_options' ) ) {
+			return;
+		}
+		$page_ids = array();
+		foreach ( $this->imported_page_ids_for_edit_check() as $post_id ) {
+			if ( 'publish' === get_post_status( $post_id ) ) {
+				$page_ids[] = (int) $post_id;
+			}
+		}
+		if ( empty( $page_ids ) ) {
+			return;
+		}
+		sort( $page_ids );
+		$page_ids = $this->sort_page_ids_by_project_order( $page_ids );
+		$front    = (int) get_option( 'page_on_front' );
+		if ( $front && in_array( $front, $page_ids, true ) ) {
+			$page_ids = array_merge( array( $front ), array_diff( $page_ids, array( $front ) ) );
+		}
+
+		$name = __( 'Main Menu', 'uichemy' );
+		$menu = wp_get_nav_menu_object( $name );
+		if ( $menu ) {
+			if ( ! get_term_meta( $menu->term_id, 'uich_import_menu', true ) ) {
+				return;
+			}
+			$menu_id = (int) $menu->term_id;
+		} else {
+			// Create a menu only where it will be used: the theme's first menu
+			// location is empty, or (no locations) the site has no menu at all.
+			$locations = get_registered_nav_menus();
+			if ( ! empty( $locations ) ) {
+				$assigned = get_nav_menu_locations();
+				if ( ! empty( $assigned[ (string) key( $locations ) ] ) ) {
+					return;
+				}
+			} elseif ( ! empty( wp_get_nav_menus() ) ) {
+				return;
+			}
+			$menu_id = wp_create_nav_menu( $name );
+			if ( is_wp_error( $menu_id ) || ! $menu_id ) {
+				return;
+			}
+			update_term_meta( $menu_id, 'uich_import_menu', '1' );
+		}
+
+		$present = array();
+		foreach ( (array) wp_get_nav_menu_items( $menu_id ) as $item ) {
+			if ( isset( $item->object, $item->object_id ) && 'page' === $item->object ) {
+				$item_page = (int) $item->object_id;
+				// Our own menu: drop duplicates, and imported pages a reset drafted. Items for pages the import
+				// did not create (added by hand) are never removed.
+				$stale = $this->is_imported_object( $item_page ) && 'publish' !== get_post_status( $item_page );
+				if ( isset( $present[ $item_page ] ) || $stale ) {
+					wp_delete_post( (int) $item->ID, true );
+					continue;
+				}
+				$present[ $item_page ] = true;
+			}
+		}
+		foreach ( $page_ids as $page_id ) {
+			if ( isset( $present[ $page_id ] ) ) {
+				continue;
+			}
+			wp_update_nav_menu_item(
+				$menu_id,
+				0,
+				array(
+					'menu-item-object-id' => $page_id,
+					'menu-item-object'    => 'page',
+					'menu-item-type'      => 'post_type',
+					'menu-item-status'    => 'publish',
+				)
+			);
+		}
+
+		// Our page items follow the project's page order (as in the page picker and the
+		// header); items added by hand keep their place after them.
+		$rank = array_flip( $page_ids );
+		$ours = array();
+		$rest = array();
+		foreach ( (array) wp_get_nav_menu_items( $menu_id ) as $item ) {
+			if ( empty( $item->menu_item_parent ) && 'page' === $item->object && isset( $rank[ (int) $item->object_id ] ) ) {
+				$ours[ $rank[ (int) $item->object_id ] ] = $item;
+			} else {
+				$rest[] = $item;
+			}
+		}
+		ksort( $ours );
+		$position = 0;
+		foreach ( array_merge( array_values( $ours ), $rest ) as $item ) {
+			++$position;
+			if ( (int) $item->menu_order !== $position ) {
+				wp_update_post(
+					array(
+						'ID'         => (int) $item->ID,
+						'menu_order' => $position,
+					)
+				);
+			}
+		}
+
+		$locations = get_registered_nav_menus();
+		if ( empty( $locations ) ) {
+			return;
+		}
+		$first    = (string) key( $locations );
+		$assigned = get_nav_menu_locations();
+		if ( empty( $assigned[ $first ] ) ) {
+			$assigned[ $first ] = $menu_id;
+			set_theme_mod( 'nav_menu_locations', $assigned );
+		}
+	}
+
+	/**
+	 * Imported pages, as the edited-check sees them: not archived, not trashed.
+	 *
+	 * @return int[] Post IDs.
+	 */
+	protected function imported_page_ids_for_edit_check() {
+		$query = new WP_Query(
+			array(
+				'post_type'              => 'page',
+				'post_status'            => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				'posts_per_page'         => 500,
+				'fields'                 => 'ids',
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+				'meta_key'               => self::META_IMPORTED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			)
+		);
+		return array_map( 'intval', (array) $query->posts );
+	}
+
+	/**
+	 * Live Theme Builder templates (header, footer, 404 and the rest) an import created or
+	 * took over. A re-import updates or replaces them, so their edits need the same
+	 * warning as page edits.
+	 *
+	 * @return int[] Post IDs.
+	 */
+	protected function imported_template_ids_for_edit_check() {
+		if ( ! class_exists( 'UiChemy_Template_CPT' ) ) {
+			return array();
+		}
+		$query = new WP_Query(
+			array(
+				'post_type'              => UiChemy_Template_CPT::POST_TYPE,
+				'post_status'            => array( 'publish' ),
+				'posts_per_page'         => 500,
+				'fields'                 => 'ids',
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+				'meta_key'               => self::META_IMPORTED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			)
+		);
+		return array_map( 'intval', (array) $query->posts );
+	}
+
+	/**
+	 * Remember each imported page's and template's modified time as the import
+	 * left it, so a later re-import can tell which ones someone has edited since.
+	 *
+	 * @return void
+	 */
+	protected function stamp_imported_pages_baseline() {
+		$ids = array_merge( $this->imported_page_ids_for_edit_check(), $this->imported_template_ids_for_edit_check() );
+		foreach ( $ids as $post_id ) {
+			update_post_meta( $post_id, self::META_IMPORT_BASELINE, (string) get_post_field( 'post_modified_gmt', $post_id ) );
+		}
+	}
+
+	/**
+	 * Whether an imported page or template was changed after the import left it.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	protected function edited_since_import( $post_id ) {
+		$modified = (string) get_post_field( 'post_modified_gmt', $post_id );
+		$baseline = (string) get_post_meta( $post_id, self::META_IMPORT_BASELINE, true );
+		if ( '' === $baseline ) {
+			/*
+			 * Imported before the baseline existed (or by an import that
+			 * never reached cleanup): no record of how the import left it.
+			 * A post changed after it was created may hold edits, so warn;
+			 * the warning is only a confirm, and this import's cleanup
+			 * stamps a baseline so it is asked once. The import itself
+			 * still writes the page after creating it (body links are
+			 * remapped once media has downloaded), so changes within
+			 * 15 minutes of creation count as the import's own.
+			 */
+			$baseline = (string) get_post_field( 'post_date_gmt', $post_id );
+			if ( '' === $baseline || 0 === strpos( $baseline, '0000-00-00' ) ) {
+				$baseline = $modified;
+			} else {
+				$baseline = gmdate( 'Y-m-d H:i:s', strtotime( $baseline ) + 15 * MINUTE_IN_SECONDS );
+			}
+		}
+		return strtotime( $modified ) > strtotime( $baseline );
+	}
+
+	/**
+	 * REST: imported pages edited after the last import, limited to the page
+	 * titles about to be imported (a re-import overwrites pages by title).
+	 *
+	 * @param WP_REST_Request $request Request with optional `titles` array.
+	 * @return WP_REST_Response
+	 */
+	public function rest_edited_pages( WP_REST_Request $request ) {
+		$titles = $request->get_param( 'titles' );
+		$wanted = array();
+		if ( is_array( $titles ) ) {
+			foreach ( $titles as $title ) {
+				if ( is_string( $title ) && '' !== trim( $title ) ) {
+					$wanted[ strtolower( trim( $title ) ) ] = true;
+				}
+			}
+		}
+
+		$edited = array();
+		foreach ( $this->imported_page_ids_for_edit_check() as $post_id ) {
+			$title = (string) get_the_title( $post_id );
+			if ( ! empty( $wanted ) && ! isset( $wanted[ strtolower( trim( wp_specialchars_decode( $title, ENT_QUOTES ) ) ) ] ) ) {
+				continue;
+			}
+			if ( $this->edited_since_import( $post_id ) ) {
+				$edited[] = array(
+					'id'       => $post_id,
+					'title'    => wp_specialchars_decode( $title, ENT_QUOTES ),
+					'modified' => (string) get_post_field( 'post_modified_gmt', $post_id ),
+				);
+			}
+		}
+
+		/*
+		 * Header, footer, 404 and other templates come with every import whatever pages
+		 * are picked, and a re-import updates them in place or drafts them, so an edited
+		 * one is always listed.
+		 */
+		foreach ( $this->imported_template_ids_for_edit_check() as $post_id ) {
+			if ( ! $this->edited_since_import( $post_id ) ) {
+				continue;
+			}
+			$edited[] = array(
+				'id'       => $post_id,
+				/* translators: %s: Theme Builder template title, e.g. Footer. */
+				'title'    => sprintf( __( '%s (Theme Builder template)', 'uichemy' ), wp_specialchars_decode( (string) get_the_title( $post_id ), ENT_QUOTES ) ),
+				'modified' => (string) get_post_field( 'post_modified_gmt', $post_id ),
+				'kind'     => 'template',
+			);
+		}
+
+		return rest_ensure_response( array( 'success' => true, 'pages' => $edited ) );
 	}
 
 	/**
@@ -14531,6 +16707,39 @@ class Uich_Webpage_Import {
 		// set would make every LATER import mint new pages instead of updating the
 		// ones it created, quietly filling the site with duplicates.
 		delete_option( self::OPTION_CONTENT_RESET );
+
+		// Finished import jobs hold a per-job secret and the user id; drop them
+		// now instead of leaving them for the transient expiry. A job still
+		// running (another tab) is kept.
+		$live = get_option( self::OPTION_LIVE_JOBS, array() );
+		$keep = array();
+		if ( is_array( $live ) ) {
+			foreach ( $live as $type => $job_id ) {
+				$job = get_transient( self::IMPORT_JOB_PREFIX . $job_id );
+				$last = is_array( $job ) ? (int) ( isset( $job['updated'] ) ? $job['updated'] : ( isset( $job['created'] ) ? $job['created'] : 0 ) ) : 0;
+				if ( is_array( $job ) && isset( $job['status'] ) && in_array( $job['status'], array( 'pending', 'running' ), true )
+					&& ( time() - $last ) <= self::JOB_STALL_SECONDS ) {
+					$keep[ $type ] = $job_id;
+					continue;
+				}
+				delete_transient( self::IMPORT_JOB_PREFIX . $job_id );
+			}
+		}
+		if ( empty( $keep ) ) {
+			delete_option( self::OPTION_LIVE_JOBS );
+		} else {
+			update_option( self::OPTION_LIVE_JOBS, $keep, false );
+		}
+	}
+
+	/**
+	 * Whether the last import was made for the UiChemy (Composer) Builder.
+	 *
+	 * @return bool
+	 */
+	protected function is_uichemy_builder_import() {
+		$meta = get_option( self::OPTION_IMPORT_META, array() );
+		return is_array( $meta ) && isset( $meta['fetchBuilder'] ) && 'uichemy' === $meta['fetchBuilder'];
 	}
 
 	/**
@@ -14567,7 +16776,10 @@ class Uich_Webpage_Import {
 		}
 
 		// Generate and persist TPGB global container CSS for tpgb-nxtcont-type blocks (replicates JS Yo() call).
-		$this->write_tpgb_global_container_css( 1240, 960 );
+		// Not for a UiChemy Builder import: it has no TPGB blocks to style.
+		if ( ! $this->is_uichemy_builder_import() ) {
+			$this->write_tpgb_global_container_css( 1240, 960 );
+		}
 
 		return rest_ensure_response( array( 'success' => true ) );
 	}
@@ -14668,7 +16880,8 @@ class Uich_Webpage_Import {
 		$ids = get_posts(
 			array(
 				'post_type'              => $post_types,
-				'post_status'            => array( 'publish', 'future', 'pending', 'private' ),
+				// Private pages are left alone: drafting them dropped their private status.
+				'post_status'            => array( 'publish', 'future', 'pending' ),
 				'posts_per_page'         => -1,
 				'fields'                 => 'ids',
 				'no_found_rows'          => true,
@@ -15536,8 +17749,9 @@ class Uich_Webpage_Import {
 		 */
 		$this->prefetch_assets( $this->collect_woo_image_urls( $slice, 0 === $offset ? $catalogue : array() ) );
 
-		$created = 0;
-		$index   = 0;
+		$created                = 0;
+		$index                  = 0;
+		$this->woo_sku_warnings = array();
 		foreach ( $slice as $product_data ) {
 			++$index;
 			if ( ! is_array( $product_data ) ) {
@@ -15575,6 +17789,65 @@ class Uich_Webpage_Import {
 			'next_offset' => $next_offset,
 			'done'        => $done,
 			'errors'      => $errors,
+			'warnings'    => array_values( array_unique( $this->woo_sku_warnings ) ),
+		);
+	}
+
+	/**
+	 * Product ID that really holds an SKU, or 0.
+	 *
+	 * wc_get_product_id_by_sku() reads wc_product_meta_lookup, which keeps rows for
+	 * products that were deleted. A row whose post is gone is removed; a trashed
+	 * product the import created gives its SKU up. Neither counts as taken.
+	 *
+	 * @param string $sku        SKU.
+	 * @param int    $exclude_id The product being saved (its own SKU is not "taken").
+	 * @return int
+	 */
+	protected function live_sku_owner( $sku, $exclude_id = 0 ) {
+		global $wpdb;
+		$sku = (string) $sku;
+		if ( '' === $sku || ! function_exists( 'wc_get_product_id_by_sku' ) ) {
+			return 0;
+		}
+		$owner = (int) wc_get_product_id_by_sku( $sku );
+		if ( ! $owner || $owner === (int) $exclude_id ) {
+			return 0;
+		}
+		$post = get_post( $owner );
+		if ( ! $post ) {
+			$wpdb->delete( $wpdb->prefix . 'wc_product_meta_lookup', array( 'product_id' => $owner ), array( '%d' ) );
+			return 0;
+		}
+		if ( 'trash' === $post->post_status && $this->is_created_by_import( $owner ) && function_exists( 'wc_get_product' ) ) {
+			// Free the SKU through the data store so the lookup table and caches stay in sync.
+			$trashed = wc_get_product( $owner );
+			if ( $trashed ) {
+				try {
+					$trashed->set_sku( '' );
+					$trashed->save();
+				} catch ( \Exception $e ) {
+					// The owner is trashed either way: the retry-without-SKU path handles a clash.
+					return 0;
+				}
+			}
+			return 0;
+		}
+		return 'trash' === $post->post_status ? 0 : $owner;
+	}
+
+	/**
+	 * Warning for a product saved without its SKU.
+	 *
+	 * @param array $product_data Product data.
+	 * @return string
+	 */
+	protected function woo_sku_dropped_warning( array $product_data ) {
+		return sprintf(
+			/* translators: 1: product name, 2: SKU. */
+			__( '"%1$s" was imported without its SKU (%2$s) because another product on this site already uses it.', 'uichemy' ),
+			isset( $product_data['name'] ) ? sanitize_text_field( (string) $product_data['name'] ) : '',
+			sanitize_text_field( (string) $product_data['sku'] )
 		);
 	}
 
@@ -15743,7 +18016,7 @@ class Uich_Webpage_Import {
 		// Otherwise a store product with the same SKU or slug is used only when an
 		// import created it (or the site imported before products were marked).
 		if ( ! empty( $product_data['sku'] ) && function_exists( 'wc_get_product_id_by_sku' ) ) {
-			$by_sku = (int) wc_get_product_id_by_sku( (string) $product_data['sku'] );
+			$by_sku = $this->live_sku_owner( (string) $product_data['sku'] );
 			if ( $by_sku && 'product' === get_post_type( $by_sku ) && $this->may_replace_existing_object( $by_sku ) ) {
 				return $by_sku;
 			}
@@ -15829,10 +18102,13 @@ class Uich_Webpage_Import {
 		if ( ! empty( $product_data['sku'] ) ) {
 			// A duplicate SKU makes WooCommerce throw, which would lose the whole
 			// product over a field that is only an identifier.
+			$sku_value = wc_clean( (string) $product_data['sku'] );
+			// Frees an SKU still held by a deleted or trashed imported product.
+			$this->live_sku_owner( $sku_value, (int) $product->get_id() );
 			try {
-				$product->set_sku( wc_clean( (string) $product_data['sku'] ) );
+				$product->set_sku( $sku_value );
 			} catch ( \Exception $e ) {
-				unset( $e );
+				$this->woo_sku_warnings[] = $this->woo_sku_dropped_warning( $product_data );
 			}
 		}
 
@@ -15861,12 +18137,40 @@ class Uich_Webpage_Import {
 			$product->set_attributes( $this->build_woo_product_attributes( $product_data['attributes'] ) );
 		}
 
-		$product_id = $product->save();
+		// Save can still throw on a duplicate SKU (the SKU check runs again on save);
+		// never let that abort the whole product batch.
+		try {
+			$product_id = $product->save();
+		} catch ( \Exception $e ) {
+			$product_id = 0;
+			$sku        = ! empty( $product_data['sku'] ) ? wc_clean( (string) $product_data['sku'] ) : '';
+			$taken_by   = '' !== $sku && function_exists( 'wc_get_product_id_by_sku' ) ? $this->live_sku_owner( $sku ) : 0;
+			if ( $taken_by > 0 && $taken_by !== (int) $existing_id && $this->is_created_by_import( $taken_by ) ) {
+				// The catalogue already has this product: adopt it instead of creating a copy.
+				return $taken_by;
+			}
+			if ( '' !== $sku ) {
+				try {
+					$product->set_sku( '' );
+					$product_id = $product->save();
+					$this->woo_sku_warnings[] = $this->woo_sku_dropped_warning( $product_data );
+				} catch ( \Exception $retry ) {
+					return new WP_Error( 'IMPORT_WOO_PRODUCT_SAVE_FAILED', $retry->getMessage() );
+				}
+			} else {
+				return new WP_Error( 'IMPORT_WOO_PRODUCT_SAVE_FAILED', $e->getMessage() );
+			}
+		}
 		if ( ! $product_id || is_wp_error( $product_id ) ) {
 			return new WP_Error( 'IMPORT_WOO_PRODUCT_SAVE_FAILED', __( 'Could not save the product.', 'uichemy' ) );
 		}
 		$product_id = (int) $product_id;
 		$this->mark_imported_object( $product_id, ! $existing_id );
+		$this->apply_item_seo_from_import(
+			$product_id,
+			$product_data,
+			isset( $product_data['short_description'] ) && '' !== trim( (string) $product_data['short_description'] ) ? (string) $product_data['short_description'] : ( isset( $product_data['description'] ) ? (string) $product_data['description'] : '' )
+		);
 		$import_key = $this->woo_product_import_key( $product_data );
 		if ( '' !== $import_key ) {
 			update_post_meta( $product_id, self::META_IMPORT_KEY, $import_key );
@@ -16033,7 +18337,7 @@ class Uich_Webpage_Import {
 			// and an import created it (or the site imported before marking).
 			$existing_id = 0;
 			if ( ! empty( $variation_data['sku'] ) && function_exists( 'wc_get_product_id_by_sku' ) ) {
-				$existing_id = (int) wc_get_product_id_by_sku( (string) $variation_data['sku'] );
+				$existing_id = $this->live_sku_owner( (string) $variation_data['sku'] );
 				if ( $existing_id && (
 					'product_variation' !== get_post_type( $existing_id )
 					|| (int) wp_get_post_parent_id( $existing_id ) !== (int) $parent_id
@@ -16570,11 +18874,82 @@ class Uich_Webpage_Import {
 			}
 		}
 
+		$this->apply_item_seo_from_import( $post_id, $post_data, $excerpt );
+
 		return array(
 			'post_id'   => $post_id,
 			'title'     => $title,
 			'permalink' => get_permalink( $post_id ),
 		);
+	}
+
+	/**
+	 * SEO title/description for an imported blog post or product.
+	 *
+	 * Takes the item's own SEO from the export (seo.title / seo.description, or
+	 * seoTitle / metaTitle / metaDescription); without one the description falls
+	 * back to the item's excerpt. A title left unset is built on the page from the
+	 * item's name and the site title template.
+	 *
+	 * @param int    $post_id  Post ID.
+	 * @param array  $data     Export entry.
+	 * @param string $fallback Excerpt / short description.
+	 * @return void
+	 */
+	protected function apply_item_seo_from_import( $post_id, array $data, $fallback = '' ) {
+		if ( ! $post_id || ! class_exists( 'Uich_SEO_Record' ) || ! class_exists( 'Uich_SEO_Deriver' ) || ! $this->is_created_by_import( $post_id ) ) {
+			return;
+		}
+		$seo   = isset( $data['seo'] ) && is_array( $data['seo'] ) ? $data['seo'] : array();
+		$pick  = static function ( array $keys ) use ( $seo, $data ) {
+			foreach ( $keys as $k ) {
+				foreach ( array( $seo, $data ) as $src ) {
+					if ( isset( $src[ $k ] ) && is_string( $src[ $k ] ) && '' !== trim( $src[ $k ] ) ) {
+						return trim( $src[ $k ] );
+					}
+				}
+			}
+			return '';
+		};
+		$title = $pick( array( 'title_seo', 'seoTitle', 'seo_title', 'metaTitle', 'meta_title' ) );
+		if ( '' === $title && isset( $seo['title'] ) && is_string( $seo['title'] ) ) {
+			$title = trim( $seo['title'] );
+		}
+		$desc = $pick( array( 'seoDescription', 'seo_description', 'metaDescription', 'meta_description' ) );
+		if ( '' === $desc && isset( $seo['description'] ) && is_string( $seo['description'] ) ) {
+			$desc = trim( $seo['description'] );
+		}
+		if ( '' === $desc && '' !== trim( wp_strip_all_tags( (string) $fallback ) ) ) {
+			$desc = Uich_SEO_Deriver::clip( trim( wp_strip_all_tags( (string) $fallback ) ), Uich_SEO_Deriver::DESC_MAX );
+		}
+		$patch = array_filter(
+			array(
+				'title'       => sanitize_text_field( $title ),
+				'description' => sanitize_text_field( $desc ),
+			)
+		);
+		// A field is only (re)written while it is empty or still holds what the last
+		// import wrote; a value the user edited by hand is kept.
+		$current = Uich_SEO_Record::get( (int) $post_id );
+		$current = isset( $current['fields'] ) && is_array( $current['fields'] ) ? $current['fields'] : array();
+		$last    = get_post_meta( (int) $post_id, '_uich_import_seo', true );
+		$last    = is_array( $last ) ? $last : array();
+		foreach ( array_keys( $patch ) as $field ) {
+			$now = isset( $current[ $field ] ) ? trim( (string) $current[ $field ] ) : '';
+			if ( '' !== $now && ( ! isset( $last[ $field ] ) || $now !== (string) $last[ $field ] ) ) {
+				unset( $patch[ $field ] );
+			}
+		}
+		if ( $patch ) {
+			$saved = Uich_SEO_Record::set_fields( (int) $post_id, $patch, '', 'imported' );
+			if ( ! is_wp_error( $saved ) ) {
+				$after = isset( $saved['fields'] ) && is_array( $saved['fields'] ) ? $saved['fields'] : array();
+				foreach ( array_keys( $patch ) as $field ) {
+					$last[ $field ] = isset( $after[ $field ] ) ? trim( (string) $after[ $field ] ) : $patch[ $field ];
+				}
+				update_post_meta( (int) $post_id, '_uich_import_seo', $last );
+			}
+		}
 	}
 
 	/**

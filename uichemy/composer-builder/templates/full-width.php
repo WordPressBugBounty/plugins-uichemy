@@ -5,7 +5,7 @@
  *
  * Classic themes print their header and footer through get_header() and
  * get_footer(). Block themes have no header.php: their header and footer are
- * template parts, so they are rendered as such inside the same document
+ * Template Part blocks, so they are rendered as such inside the same document
  * scaffold a block template uses.
  *
  * @package Uichemy
@@ -19,6 +19,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 $uich_cb_block_theme = function_exists( 'wp_is_block_theme' ) && wp_is_block_theme();
 
 if ( $uich_cb_block_theme ) :
+	// As Template Part blocks, the way the theme's own templates place them, so
+	// a header or footer built in UiChemy's Theme Builder replaces them here too
+	// (UiChemy_Locations::filter_template_part_block()); block_template_part()
+	// printed the theme's parts directly and the site-wide ones never showed.
+	// Rendered before wp_head(), as core's block template canvas does: a part's
+	// blocks (Navigation) add script modules while they render, and the import
+	// map they need prints in <head>.
+	$uich_cb_header = do_blocks( '<!-- wp:template-part {"slug":"header","area":"header","tagName":"header"} /-->' );
+	$uich_cb_footer = do_blocks( '<!-- wp:template-part {"slug":"footer","area":"footer","tagName":"footer"} /-->' );
 	?><!doctype html>
 <html <?php language_attributes(); ?>>
 <head>
@@ -32,7 +41,7 @@ if ( $uich_cb_block_theme ) :
 <body <?php body_class( 'uich-template-full-width' ); ?>>
 <?php wp_body_open(); ?>
 <div class="wp-site-blocks">
-	<?php block_template_part( 'header' ); ?>
+	<?php echo $uich_cb_header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered block markup. ?>
 	<?php
 else :
 	add_filter(
@@ -55,7 +64,7 @@ endif;
 </main>
 <?php
 if ( $uich_cb_block_theme ) :
-	block_template_part( 'footer' );
+	echo $uich_cb_footer; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered block markup.
 	?>
 </div>
 	<?php wp_footer(); ?>

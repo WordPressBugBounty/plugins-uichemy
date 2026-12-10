@@ -180,9 +180,14 @@ if ( ! class_exists( 'Uich_ND_Auth' ) ) {
 				? strtoupper( $capacity['plan'] )
 				: 'FREE';
 
+			// A UiChemy Composer plan adds WordPress sites only, so its account plan
+			// still reads FREE. The app flags it separately (`composer`); without
+			// this a Composer buyer running Pro is told to "Upgrade to Pro".
+			$composer = is_array( $capacity ) && ! empty( $capacity['composer'] );
+
 			return array(
 				'plan'      => $plan,
-				'purchased' => 'FREE' !== $plan,
+				'purchased' => 'FREE' !== $plan || $composer,
 			);
 		}
 

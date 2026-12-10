@@ -680,11 +680,22 @@ if ( ! class_exists( 'Uich_SEO_Resolver' ) ) {
 				// title token at all gets it prepended.
 				$tpl = '{{ title }} ' . $tpl;
 			}
-			$name = (string) Uich_SEO_Settings::site_name();
+			$name  = (string) Uich_SEO_Settings::site_name();
+			$extra = array( 'title' => $core );
+			// A page imported from a UiChemy project keeps that project's name as its
+			// brand, even after another project was imported over the site.
+			$project = $post instanceof WP_Post ? trim( (string) get_post_meta( $post->ID, '_uich_import_project_name', true ) ) : '';
+			if ( '' !== $project && $project !== $name ) {
+				$name          = $project;
+				$site          = Uich_SEO_Settings::twig_site();
+				$site['title'] = $project;
+				$site['name']  = $project;
+				$extra['site'] = $site;
+			}
 			if ( '' !== $core && '' !== $name && preg_match( '/site\.(name|title)/', $tpl ) && substr( $core, -strlen( $name ) ) === $name ) {
 				return $core;
 			}
-			$out = self::render( $tpl, $post, array( 'title' => $core ) );
+			$out = self::render( $tpl, $post, $extra );
 			// Tidy a separator left dangling by an empty value ("About | " / " | Brand").
 			$sep = preg_quote( (string) Uich_SEO_Settings::get( 'title_separator', '|' ), '/' );
 			$out = trim( (string) preg_replace( '/^\s*' . $sep . '\s*|\s*' . $sep . '\s*$/u', '', $out ) );

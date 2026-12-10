@@ -458,6 +458,34 @@ class Uich_Fields_Import_ACF extends Uich_Fields_Import_Source {
 				$key = 'acf_group_' . (int) $g->ID;
 			}
 
+			// Mapped BEFORE the array below is built: map_location() appends to $warnings by reference,
+			// and an array literal copies $warnings when it reaches that key, so its warnings were lost.
+			$options_only = false;
+			$location     = $this->map_location( isset( $cfg['location'] ) ? $cfg['location'] : array(), $warnings, $options_only );
+
+			// A group shown only on options pages keeps its values in site options. Imported, it fell
+			// back to "all Posts", where it never had a value; report it like an options page instead.
+			if ( $options_only ) {
+				$out[] = array(
+					'source_id' => (int) $g->ID,
+					'warnings'  => array(),
+					'blocked'   => true,
+					'skipped'   => array(
+						array(
+							'field'  => $g->post_title,
+							'type'   => 'options_page',
+							'reason' => __( 'This field group is shown only on options pages, which store their values in site options. UiChemy has no options location yet, so the group and its values cannot be imported.', 'uichemy' ),
+						),
+					),
+					'data'      => array(
+						'title'  => $g->post_title,
+						'key'    => $key,
+						'fields' => array(),
+					),
+				);
+				continue;
+			}
+
 			$out[] = array(
 				'source_id' => (int) $g->ID,
 				'warnings'  => $warnings,
@@ -466,7 +494,7 @@ class Uich_Fields_Import_ACF extends Uich_Fields_Import_Source {
 					'title'           => $g->post_title,
 					'key'             => $key,
 					'fields'          => $fields,
-					'location_rules'  => $this->map_location( isset( $cfg['location'] ) ? $cfg['location'] : array(), $warnings ),
+					'location_rules'  => $location,
 					'position'        => isset( $cfg['position'] ) ? $cfg['position'] : 'normal',
 					'style'           => isset( $cfg['style'] ) ? $cfg['style'] : 'default',
 					'label_placement' => isset( $cfg['label_placement'] ) ? $cfg['label_placement'] : 'top',
@@ -594,8 +622,11 @@ class Uich_Fields_Import_ACF extends Uich_Fields_Import_Source {
 			$this->copy_type_settings( $cfg, $type, $target_type, $field, $warnings );
 
 			if ( ! empty( $cfg['conditional_logic'] ) && is_array( $cfg['conditional_logic'] ) ) {
-				$field['conditional_logic_enabled'] = true;
-				$field['conditional_logic']         = $this->map_conditional( $cfg['conditional_logic'], $key_to_name );
+				$logic = $this->map_conditional( $cfg['conditional_logic'], $key_to_name, $warnings, $prefix . $name );
+				if ( $logic ) {
+					$field['conditional_logic_enabled'] = true;
+					$field['conditional_logic']         = $logic;
+				}
 			}
 
 			if ( 'repeater' === $target_type ) {
@@ -703,8 +734,11 @@ class Uich_Fields_Import_ACF extends Uich_Fields_Import_Source {
 			$this->copy_type_settings( $cfg, $type, $target_type, $field, $warnings );
 
 			if ( ! empty( $cfg['conditional_logic'] ) && is_array( $cfg['conditional_logic'] ) ) {
-				$field['conditional_logic_enabled'] = true;
-				$field['conditional_logic']         = $this->map_conditional( $cfg['conditional_logic'], $key_to_name );
+				$logic = $this->map_conditional( $cfg['conditional_logic'], $key_to_name, $warnings, $prefix . $name );
+				if ( $logic ) {
+					$field['conditional_logic_enabled'] = true;
+					$field['conditional_logic']         = $logic;
+				}
 			}
 
 			if ( 'repeater' === $target_type ) {
@@ -808,27 +842,48 @@ class Uich_Fields_Import_ACF extends Uich_Fields_Import_Source {
 	 * @param array $warnings Collected warnings (by reference).
 	 * @return array
 	 */
-	private function map_location( $location, &$warnings ) {
-		$out = array();
+	private function map_location( $location, &$warnings, &$options_only = false ) {
+		$out          = array();
+		$options_seen = false;
 		foreach ( (array) $location as $group ) {
-			$rules = array();
+			$rules       = array();
+			$has_options = false;
 			foreach ( (array) $group as $rule ) {
 				if ( ! is_array( $rule ) || empty( $rule['param'] ) ) {
 					continue;
 				}
 				if ( 'options_page' === $rule['param'] ) {
-					$warnings[] = __( 'An options-page location rule was dropped: UiChemy has no options-page context yet.', 'uichemy' );
+					$has_options = true;
 					continue;
 				}
+				$param    = (string) $rule['param'];
+				$operator = isset( $rule['operator'] ) ? (string) $rule['operator'] : '==';
+				$value    = isset( $rule['value'] ) ? (string) $rule['value'] : '';
+				if ( 'post_category' === $param || 'post_taxonomy' === $param ) {
+					$value = $this->term_rule_value( $param, $value, $warnings );
+				}
 				$rules[] = array(
-					'param'    => (string) $rule['param'],
-					'operator' => isset( $rule['operator'] ) ? (string) $rule['operator'] : '==',
-					'value'    => isset( $rule['value'] ) ? (string) $rule['value'] : '',
+					'param'    => $param,
+					'operator' => $operator,
+					'value'    => $value,
 				);
+			}
+			// The whole AND group goes, not just the options-page rule: dropping one condition of an
+			// AND group would show the group in places the source never did.
+			if ( $has_options ) {
+				$options_seen = true;
+				continue;
 			}
 			if ( $rules ) {
 				$out[] = $rules;
 			}
+		}
+		if ( $options_seen ) {
+			if ( ! $out ) {
+				$options_only = true;
+				return array();
+			}
+			$warnings[] = __( 'A location rule for an options page was dropped: UiChemy has no options page location yet. The group keeps its other locations.', 'uichemy' );
 		}
 		if ( ! $out ) {
 			$out        = array(
@@ -846,33 +901,104 @@ class Uich_Fields_Import_ACF extends Uich_Fields_Import_Source {
 	}
 
 	/**
+	 * ACF "post_category" / "post_taxonomy" rule value => the id form UiChemy compares.
+	 *
+	 * ACF writes "category:news" and "genre:drama"; UiChemy (Pro) resolves a post's terms by id, as
+	 * "5" and "genre:7". A term that no longer exists keeps its ACF form, which the Pro resolver
+	 * also understands, and is reported.
+	 *
+	 * @param string $param    post_category | post_taxonomy.
+	 * @param string $value    ACF rule value.
+	 * @param array  $warnings Collected warnings (by reference).
+	 * @return string
+	 */
+	private function term_rule_value( $param, $value, &$warnings ) {
+		$value = (string) $value;
+		$pos   = strpos( $value, ':' );
+		if ( false === $pos ) {
+			// Already an id (older ACF builds stored the bare id for categories).
+			return $value;
+		}
+		$taxonomy = substr( $value, 0, $pos );
+		$slug     = substr( $value, $pos + 1 );
+		$term     = ( '' !== $taxonomy && '' !== $slug ) ? get_term_by( 'slug', $slug, $taxonomy ) : false;
+		if ( ! $term || is_wp_error( $term ) ) {
+			$warnings[] = sprintf(
+				/* translators: %s: location rule value, e.g. "category:news" */
+				__( 'The location rule term "%s" was not found on this site, so the rule was kept as written. It matches again if a term with that slug is added.', 'uichemy' ),
+				$value
+			);
+			return $value;
+		}
+		return 'post_category' === $param ? (string) $term->term_id : $taxonomy . ':' . (string) $term->term_id;
+	}
+
+	/**
 	 * ACF conditional logic (field KEY refs) => Uichemy (field NAME refs).
 	 *
-	 * @param array $logic       ACF conditional_logic.
-	 * @param array $key_to_name key => name map.
-	 * @return array
+	 * An ACF operator with no UiChemy equivalent drops its rule, with a warning. A rule only ever
+	 * narrows its AND group, so dropping one shows the field more often, never less. If that leaves an
+	 * OR group empty, the group would have matched on its own, so the field gets no conditions at all
+	 * rather than losing that group and hiding the field where ACF showed it.
+	 *
+	 * @param array  $logic       ACF conditional_logic.
+	 * @param array  $key_to_name key => name map.
+	 * @param array  $warnings    Collected warnings (by reference).
+	 * @param string $field_name  Name of the field carrying the logic, for messages.
+	 * @return array Empty when the field should show without conditions.
 	 */
-	private function map_conditional( $logic, $key_to_name ) {
-		$out = array();
+	private function map_conditional( $logic, $key_to_name, &$warnings = array(), $field_name = '' ) {
+		$out        = array();
+		$operators  = array(
+			'=='  => '==',
+			'!='  => '!=',
+			'>'   => '>',
+			'<'   => '<',
+		) + Uich_Fields_Field_Groups_Location::acf_operator_aliases();
+		$emptied    = false;
 		foreach ( (array) $logic as $group ) {
-			$rules = array();
+			$rules   = array();
+			$dropped = false;
 			foreach ( (array) $group as $rule ) {
 				if ( ! is_array( $rule ) || empty( $rule['field'] ) ) {
 					continue;
 				}
 				$key = (string) $rule['field'];
 				if ( ! isset( $key_to_name[ $key ] ) ) {
+					$dropped = true;
 					continue; // Reference to a field that was skipped — drop the rule, not the field.
+				}
+				$operator = isset( $rule['operator'] ) && '' !== $rule['operator'] ? (string) $rule['operator'] : '==';
+				if ( ! isset( $operators[ $operator ] ) ) {
+					$dropped    = true;
+					$warnings[] = sprintf(
+						/* translators: 1: field name, 2: ACF condition operator, 3: field the condition checks */
+						__( '"%1$s": the condition "%2$s" on "%3$s" has no UiChemy equivalent and was dropped, so the field shows more often than in ACF. Recreate it with another condition if needed.', 'uichemy' ),
+						$field_name,
+						$operator,
+						$key_to_name[ $key ]
+					);
+					continue;
 				}
 				$rules[] = array(
 					'field'    => $key_to_name[ $key ],
-					'operator' => isset( $rule['operator'] ) ? (string) $rule['operator'] : '==',
+					'operator' => $operators[ $operator ],
 					'value'    => isset( $rule['value'] ) ? (string) $rule['value'] : '',
 				);
 			}
 			if ( $rules ) {
 				$out[] = $rules;
+			} elseif ( $dropped ) {
+				$emptied = true;
 			}
+		}
+		if ( $emptied && $out ) {
+			$warnings[] = sprintf(
+				/* translators: %s: field name */
+				__( '"%s": one set of its conditions could not be carried over, so the field now always shows.', 'uichemy' ),
+				$field_name
+			);
+			return array();
 		}
 		return $out;
 	}

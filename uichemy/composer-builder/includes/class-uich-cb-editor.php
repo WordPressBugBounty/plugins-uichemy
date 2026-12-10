@@ -116,7 +116,25 @@ if ( ! class_exists( 'Uich_CB_Editor' ) ) {
 
 			if ( ! current_user_can( 'edit_post', $post_id ) ) {
 				wp_die(
-					esc_html__( 'You are not allowed to edit this page.', 'uichemy' ),
+					Uich_CB_Policy::template_needs_capability( $post )
+						? esc_html__( 'Site templates such as the header and footer can only be edited by an administrator.', 'uichemy' )
+						: esc_html__( 'You are not allowed to edit this page.', 'uichemy' ),
+					esc_html__( 'Builder', 'uichemy' ),
+					array( 'response' => 403 )
+				);
+			}
+
+			if ( ! Uich_CB_Policy::role_allows() ) {
+				wp_die(
+					esc_html__( 'Your role does not have access to the UiChemy editor. Ask an administrator to grant it in UiChemy Role Manager.', 'uichemy' ),
+					esc_html__( 'Builder', 'uichemy' ),
+					array( 'response' => 403 )
+				);
+			}
+
+			if ( Uich_CB_Policy::template_needs_capability( $post ) ) {
+				wp_die(
+					esc_html__( 'Site templates such as the header and footer can only be edited by an administrator.', 'uichemy' ),
 					esc_html__( 'Builder', 'uichemy' ),
 					array( 'response' => 403 )
 				);

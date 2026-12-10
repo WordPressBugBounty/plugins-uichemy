@@ -242,7 +242,7 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 			$f['nl2br']      = function ( $v ) {
 				// Text, so brackets print as entities, as a plain {{ }} prints them: the page
 				// is run through shortcodes after the template renders.
-				return self::mark_raw( str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), nl2br( esc_html( self::strip_marks( $v ) ) ) ) );
+				return self::mark_raw( str_replace( array( '[', ']' ), array( '&#x5B;', '&#x5D;' ), nl2br( esc_html( self::strip_marks( $v ) ) ) ) );
 			};
 			$f['striptags']  = function ( $v ) {
 				return wp_strip_all_tags( (string) $v );
@@ -411,8 +411,13 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 			};
 
 			/* WordPress -------------------------------------------------------- */
+			// Paragraphs as HTML. A value already vouched for as HTML (rendered post
+			// content, another raw filter) keeps its markup as before; a plain value
+			// (a meta field, a request value) may hold a visitor's or contributor's
+			// text, so its markup is filtered like post content.
 			$f['wpautop']    = function ( $v ) {
-				return self::mark_raw( wpautop( self::strip_marks( $v ) ) );
+				$html = wpautop( self::strip_marks( $v ) );
+				return self::mark_raw( self::is_trusted_raw( $v ) ? $html : wp_kses_post( $html ) );
 			};
 			$f['shortcodes'] = function ( $v ) {
 				/**
@@ -427,7 +432,10 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 				if ( ! apply_filters( 'uich_dynamic_allow_shortcodes', true ) ) {
 					return self::mark_raw( wp_kses_post( self::strip_marks( $v ) ) );
 				}
-				return self::mark_raw( do_shortcode( self::strip_marks( $v ) ) );
+				// The shortcodes in the value run here, once; text they print is not run again
+				// by the page's own shortcode pass.
+				$html = do_shortcode( self::strip_marks( $v ) );
+				return self::mark_raw( class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $html ) : $html );
 			};
 			$f['kses_post']  = function ( $v ) {
 				return self::mark_raw( wp_kses_post( self::strip_marks( $v ) ) );
@@ -442,8 +450,10 @@ if ( ! class_exists( 'Uich_Filters' ) ) {
 			};
 
 			/* utility ---------------------------------------------------------- */
+			// Hex-escaped < > & ' " so the JSON stays inert inside a <script> even
+			// when it is printed with |raw (the same flags the SEO JSON-LD uses).
 			$f['json_encode'] = function ( $v ) {
-				return wp_json_encode( self::plain_data( $v ) );
+				return wp_json_encode( self::plain_data( $v ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 			};
 
 			/**

@@ -442,7 +442,8 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 		 * Every way of writing a bracket as an entity is kept, not only &#91;: a value
 		 * can arrive as &#091; (what esc_html() and wp_kses_post() turn &#91; into)
 		 * or as &#x5b; (typed by a visitor into a search or a comment), and the DOM
-		 * turned those into live brackets. All come back as &#91; / &#93;. They are held
+		 * turned those into live brackets. All come back as &#x5B; / &#x5D;, the form a
+		 * later shortcode pass cannot turn back into a bracket. They are held
 		 * under their own placeholder (…y), which string translation reads as the plain
 		 * bracket those texts always showed it (UiChemy_I18n_Strings::process()).
 		 *
@@ -459,10 +460,10 @@ if ( ! class_exists( 'UiChemy_Composer_Renderer' ) ) {
 				return strtr(
 					(string) $html,
 					array(
-						'uichlbrk91x' => '&#91;',
-						'uichrbrk93x' => '&#93;',
-						'uichlbrk91y' => '&#91;',
-						'uichrbrk93y' => '&#93;',
+						'uichlbrk91x' => '&#x5B;',
+						'uichrbrk93x' => '&#x5D;',
+						'uichlbrk91y' => '&#x5B;',
+						'uichrbrk93y' => '&#x5D;',
 					)
 				);
 			}
@@ -1706,18 +1707,67 @@ JS;
 					$base_blocks[] = $b;
 				}
 			}
-			usort(
-				$media_blocks,
-				function ( $a, $b ) {
-					if ( $a['max'] !== $b['max'] ) {
-						return ( $b['max'] - $a['max'] ) > 0 ? 1 : -1;
-					}
-					if ( $a['min'] !== $b['min'] ) {
-						return ( $a['min'] - $b['min'] ) > 0 ? 1 : -1;
-					}
-					return ( isset( $a['idx'] ) ? $a['idx'] : 0 ) - ( isset( $b['idx'] ) ? $b['idx'] : 0 );
+			/*
+			 * Sort only runs of consecutive max-width-only queries (largest
+			 * first) and runs of consecutive min-width-only queries (smallest
+			 * first). A query is never moved past one of the other kind, so the
+			 * authored order between them, which decides which rule wins where
+			 * both match, is kept: sorting them all together put every
+			 * min-width query first, so `@media (max-width:1024px)` then
+			 * `@media (min-width:768px)` flipped and the tablet grid showed the
+			 * 1024px rule instead of the canvas's 768px one.
+			 */
+			$by_width = function ( $a, $b ) {
+				if ( $a['max'] !== $b['max'] ) {
+					return ( $b['max'] - $a['max'] ) > 0 ? 1 : -1;
 				}
-			);
+				if ( $a['min'] !== $b['min'] ) {
+					return ( $a['min'] - $b['min'] ) > 0 ? 1 : -1;
+				}
+				return ( isset( $a['idx'] ) ? $a['idx'] : 0 ) - ( isset( $b['idx'] ) ? $b['idx'] : 0 );
+			};
+			/*
+			 * Queries with no width at all, such as (hover:hover), do not end a
+			 * run and keep their place in it: only the width queries around
+			 * them are sorted, so a hover block between the mobile and tablet
+			 * blocks no longer leaves the tablet block after the mobile one.
+			 */
+			$sort_run      = function ( $run ) use ( $by_width ) {
+				$slots = array();
+				$items = array();
+				foreach ( $run as $i => $b ) {
+					if ( PHP_INT_MAX !== $b['max'] || 0.0 !== $b['min'] ) {
+						$slots[] = $i;
+						$items[] = $b;
+					}
+				}
+				usort( $items, $by_width );
+				foreach ( $slots as $n => $i ) {
+					$run[ $i ] = $items[ $n ];
+				}
+				return $run;
+			};
+			$sorted_blocks = array();
+			$run           = array();
+			$run_kind      = '';
+			foreach ( array_values( $media_blocks ) as $b ) {
+				$kind = '';
+				if ( PHP_INT_MAX !== $b['max'] && 0.0 === $b['min'] ) {
+					$kind = 'max';
+				} elseif ( PHP_INT_MAX === $b['max'] && 0.0 !== $b['min'] ) {
+					$kind = 'min';
+				} elseif ( PHP_INT_MAX === $b['max'] && 0.0 === $b['min'] && ( 'max' === $run_kind || 'min' === $run_kind ) ) {
+					$run[] = $b;
+					continue;
+				}
+				if ( $kind !== $run_kind || '' === $kind ) {
+					$sorted_blocks = array_merge( $sorted_blocks, $sort_run( $run ) );
+					$run           = array();
+				}
+				$run[]    = $b;
+				$run_kind = $kind;
+			}
+			$media_blocks = array_merge( $sorted_blocks, $sort_run( $run ) );
 
 			$out = '';
 			foreach ( $base_blocks as $b ) {
@@ -2346,13 +2396,13 @@ JS;
 
 				// Use only user-defined classes — no auto-injected modifiers.
 				$li_attr = $item_class ? ' class="' . esc_attr( $item_class ) . '"' : '';
-				$link    = '<a href="' . esc_url( $item->url ) . '"' . self::switcher_link_attrs( $item ) . '>' . esc_html( $item->title ) . '</a>';
+				$link    = '<a href="' . esc_url( $item->url ) . '"' . self::switcher_link_attrs( $item ) . '>' . UiChemy_Inert_Shortcodes::text( esc_html( $item->title ) ) . '</a>';
 
 				$submenu_html = '';
 				if ( $has_children ) {
 					$sub_html = '';
 					foreach ( $sub_items as $sub ) {
-						$sub_link  = '<a href="' . esc_url( $sub->url ) . '"' . self::switcher_link_attrs( $sub ) . '>' . esc_html( $sub->title ) . '</a>';
+						$sub_link  = '<a href="' . esc_url( $sub->url ) . '"' . self::switcher_link_attrs( $sub ) . '>' . UiChemy_Inert_Shortcodes::text( esc_html( $sub->title ) ) . '</a>';
 						$sub_class = $sub_item_class ? ' class="' . esc_attr( $sub_item_class ) . '"' : '';
 						$sub_html .= '<li' . $sub_class . '>' . $sub_link . '</li>';
 					}
@@ -2494,7 +2544,7 @@ JS;
 				foreach ( $items as $h ) {
 					$li_class = $is_top_level ? $item_class : $sub_item_class;
 					$li_attr  = $li_class ? ' class="' . esc_attr( $li_class ) . '"' : '';
-					$link     = '<a href="#' . esc_attr( $h['id'] ) . '">' . esc_html( $h['text'] ) . '</a>';
+					$link     = '<a href="#' . UiChemy_Inert_Shortcodes::text( esc_attr( $h['id'] ) ) . '">' . UiChemy_Inert_Shortcodes::text( esc_html( $h['text'] ) ) . '</a>';
 
 					$sub_items    = $has_sub_tpl && isset( $by_parent[ $h['id'] ] ) ? $by_parent[ $h['id'] ] : array();
 					$submenu_html = '';

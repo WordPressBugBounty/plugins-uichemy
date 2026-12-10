@@ -488,6 +488,14 @@ if ( ! class_exists( 'Uich_Figma_Import' ) ) {
 			}
 			$by_builder = isset( self::PAGE_TEMPLATES[ $builder ] ) ? self::PAGE_TEMPLATES[ $builder ] : null;
 			$template   = $by_builder ? $by_builder[ $left_out ? 'leftOut' : $st['version'] ] : null;
+			// Elementor Full Width prints the theme's header.php and footer.php, which
+			// a block theme (Twenty Twenty-Five) does not have, so the page showed no
+			// header or footer. UiChemy Full width prints a block theme's header and
+			// footer parts, where the site-wide templates render. Classic themes keep
+			// Elementor's template.
+			if ( 'elementor_header_footer' === $template && function_exists( 'wp_is_block_theme' ) && wp_is_block_theme() ) {
+				$template = 'uichemy-full-width';
+			}
 			if ( empty( $st['templateSet'] ) && $template ) {
 				$set = $this->set_page_template( (int) $st['postId'], $template );
 				if ( is_wp_error( $set ) ) {

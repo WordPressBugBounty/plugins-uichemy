@@ -3211,10 +3211,11 @@ function uich_sanitize_textarea_value( $value ) {
 /**
  * Sanitize a WYSIWYG field value on save.
  *
- * WYSIWYG values are run through do_shortcode when displayed. Only a writer who may author
- * content (edit_posts) gets live shortcodes; for anyone else (a Subscriber's profile, a visitor
- * filling the registration form) the square brackets are stored as HTML entities, so the text
- * still reads the same but no shortcode runs when the value is printed.
+ * WYSIWYG values are run through do_shortcode when displayed. Only a writer who may publish
+ * without review (publish_posts) gets live shortcodes, since a field value (a profile, a term)
+ * goes live without the review a Contributor's post gets; for anyone else (a Contributor or
+ * Subscriber, a visitor filling the registration form) the square brackets are stored as HTML
+ * entities, so the text still reads the same but no shortcode runs when the value is printed.
  *
  * @param mixed $value Incoming value.
  * @return string
@@ -3225,17 +3226,17 @@ function uich_sanitize_wysiwyg_value( $value ) {
 	}
 	$value = wp_kses_post( $value );
 
-	$can_shortcode = current_user_can( 'edit_posts' ) || ( defined( 'WP_CLI' ) && WP_CLI );
+	$can_shortcode = current_user_can( 'publish_posts' ) || ( defined( 'WP_CLI' ) && WP_CLI );
 	/**
 	 * Filters whether shortcodes typed into a WYSIWYG field value by the current writer stay live.
 	 *
-	 * @param bool   $can_shortcode Default: the writer can edit posts (or the save runs from WP-CLI).
+	 * @param bool   $can_shortcode Default: the writer can publish posts (or the save runs from WP-CLI).
 	 * @param string $value         Value after HTML sanitizing.
 	 */
 	if ( apply_filters( 'uich/wysiwyg_allow_shortcodes', $can_shortcode, $value ) ) {
 		return $value;
 	}
-	return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $value );
+	return str_replace( array( '[', ']' ), array( '&#x5B;', '&#x5D;' ), $value );
 }
 
 /**
@@ -3713,7 +3714,9 @@ if ( ! function_exists( 'uich_format_wysiwyg' ) ) {
 		 *
 		 * @param string $value Field HTML.
 		 */
-		return (string) apply_filters( 'uich/the_content', (string) $value );
+		$html = (string) apply_filters( 'uich/the_content', (string) $value );
+		// Its shortcodes ran in that pass; a later pass over the page must not run text they printed.
+		return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( $html ) : $html;
 	}
 
 	foreach ( array(

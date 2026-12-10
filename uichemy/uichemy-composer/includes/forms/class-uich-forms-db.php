@@ -353,5 +353,28 @@ if ( ! class_exists( 'Uich_Forms_DB' ) ) {
 			}
 			return $out;
 		}
+
+		/**
+		 * Field labels for one submission as key => label, read from its
+		 * fields_snapshot. Keys without a stored label fall back to the key.
+		 *
+		 * @param object|null $submission Submission row (needs fields_snapshot).
+		 * @param string[]    $keys       Field keys to label.
+		 * @return array<string,string>
+		 */
+		public static function get_labels( $submission, array $keys ) {
+			$snap = ( $submission && isset( $submission->fields_snapshot ) ) ? json_decode( (string) $submission->fields_snapshot, true ) : array();
+			$map  = array();
+			foreach ( (array) $snap as $f ) {
+				if ( is_array( $f ) && isset( $f['key'], $f['label'] ) && '' !== (string) $f['label'] ) {
+					$map[ (string) $f['key'] ] = (string) $f['label'];
+				}
+			}
+			$out = array();
+			foreach ( $keys as $k ) {
+				$out[ (string) $k ] = isset( $map[ (string) $k ] ) ? $map[ (string) $k ] : (string) $k;
+			}
+			return $out;
+		}
 	}
 }

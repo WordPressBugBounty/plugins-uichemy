@@ -97,6 +97,9 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 			if ( $this->is_table_storage( $pod ) ) {
 				continue; // reported by read_groups(); a CPT cannot be created for it either.
 			}
+			if ( $this->extends_existing( $pod, 'cpt' ) ) {
+				continue; // Pods only adds fields to it; read_groups() brings those across.
+			}
 			$key = $this->clean_name( $pod->post_name );
 			if ( '' === $key ) {
 				continue;
@@ -230,6 +233,9 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 		$out = array();
 		foreach ( $this->pods_of_type( 'taxonomy' ) as $pod ) {
 			if ( $this->is_table_storage( $pod ) ) {
+				continue;
+			}
+			if ( $this->extends_existing( $pod, 'taxonomy' ) ) {
 				continue;
 			}
 			$key = $this->clean_name( $pod->post_name );
@@ -557,6 +563,10 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 					);
 					continue;
 				}
+			} elseif ( 'file' === $type && isset( $m['file_format_type'] ) && 'multi' === $m['file_format_type'] ) {
+				// A multi-file field keeps every file, not just the first.
+				$field                = $this->as_list_field( $field, 'file', $warnings );
+				$field['_pods_list'] = true;
 			} elseif ( isset( $map[ $type ] ) ) {
 				$field['type'] = $map[ $type ];
 				// A Pods code field keeps its markup only in a type that does not strip tags; textarea does.
@@ -634,6 +644,11 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 		}
 		if ( 'user' === $object ) {
 			$field['type'] = 'user';
+			if ( $multi ) {
+				// UiChemy's user field takes a list when `multiple` is on; without it the import
+				// kept only the first user.
+				$field['multiple'] = true;
+			}
 			return true;
 		}
 		if ( '' === $object ) {
@@ -689,11 +704,16 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 		$ne_type = isset( $field['type'] ) ? $field['type'] : 'text';
 
 		// Relational and multi-choice values: prefer the `_pods_{name}` shadow row.
-		if ( in_array( $ne_type, array( 'relationship', 'taxonomy', 'post_object', 'user', 'file', 'image', 'checkbox' ), true ) ) {
+		if ( ! empty( $field['_pods_list'] ) || in_array( $ne_type, array( 'relationship', 'taxonomy', 'post_object', 'user', 'file', 'image', 'checkbox' ), true ) ) {
 			$shadow = $this->raw_meta( $object_type, $object_id, '_pods_' . $name, true );
 			$shadow = $this->decode_stored( $shadow );
+			if ( ! empty( $field['_pods_list'] ) ) {
+				// Several files: the shadow row keeps their order; the plain rows are the fallback.
+				$ids = ( is_array( $shadow ) && $shadow ) ? array_values( $shadow ) : (array) $this->raw_meta( $object_type, $object_id, $name, false );
+				return $this->list_value( $field, array_map( 'intval', array_filter( $ids, 'is_numeric' ) ) );
+			}
 			if ( is_array( $shadow ) && $shadow ) {
-				return $this->normalise( array_values( $shadow ), $ne_type );
+				return $this->normalise( array_values( $shadow ), $ne_type, ! empty( $field['multiple'] ) );
 			}
 			$rows = $this->raw_meta( $object_type, $object_id, $name, false );
 			$rows = array_values(
@@ -704,7 +724,7 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 					}
 				)
 			);
-			return $rows ? $this->normalise( $rows, $ne_type ) : null;
+			return $rows ? $this->normalise( $rows, $ne_type, ! empty( $field['multiple'] ) ) : null;
 		}
 
 		$raw = $this->raw_meta( $object_type, $object_id, $name, true );
@@ -717,11 +737,15 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 	/**
 	 * Pods stored value => Uichemy shape.
 	 *
-	 * @param mixed  $raw     Stored value.
-	 * @param string $ne_type Target type.
+	 * @param mixed  $raw      Stored value.
+	 * @param string $ne_type  Target type.
+	 * @param bool   $multiple Whether the target field holds a list (a multi user field).
 	 * @return mixed
 	 */
-	private function normalise( $raw, $ne_type ) {
+	private function normalise( $raw, $ne_type, $multiple = false ) {
+		if ( $multiple && 'user' === $ne_type ) {
+			return array_values( array_map( 'intval', array_filter( (array) $raw, 'is_numeric' ) ) );
+		}
 		switch ( $ne_type ) {
 			case 'true_false':
 				return ! empty( $raw ) ? 1 : 0;
@@ -812,6 +836,32 @@ class Uich_Fields_Import_Pods extends Uich_Fields_Import_Source {
 		$m = $this->pod_meta( (int) $pod->ID );
 		return ( isset( $m['storage'] ) && 'table' === $m['storage'] )
 			|| ( isset( $m['type'] ) && 'pod' === $m['type'] );
+	}
+
+	/**
+	 * Whether a Pod adds fields to a post type or taxonomy that already exists, rather than defining one.
+	 *
+	 * Pods records the extended object's name in the pod's `object` option. A core type ("post",
+	 * "category", ...) counts even without it, since Pods can never create one. Creating such a pod as
+	 * a UiChemy definition failed with '"post" is already a WordPress post type', and that error kept
+	 * the whole migration from finishing.
+	 *
+	 * @param WP_Post $pod  Pod definition post.
+	 * @param string  $kind 'cpt' or 'taxonomy'.
+	 * @return bool
+	 */
+	private function extends_existing( $pod, $kind ) {
+		$m = $this->pod_meta( (int) $pod->ID );
+		if ( ! empty( $m['object'] ) && is_string( $m['object'] ) ) {
+			return true;
+		}
+		$name = $this->clean_name( $pod->post_name );
+		if ( 'taxonomy' === $kind ) {
+			$tax = get_taxonomy( $name );
+			return in_array( $name, array( 'category', 'post_tag', 'post_format', 'nav_menu', 'link_category', 'wp_theme', 'wp_template_part_area', 'wp_pattern_category' ), true ) || ( $tax && ! empty( $tax->_builtin ) );
+		}
+		$type = get_post_type_object( $name );
+		return in_array( $name, array( 'post', 'page', 'attachment', 'revision', 'nav_menu_item' ), true ) || ( $type && ! empty( $type->_builtin ) );
 	}
 
 	/**

@@ -1610,13 +1610,16 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 			 *     to the page, and composer-shadow.js still reads its rules for the
 			 *     shadow root (and turns it back on when the shadow UI is off in that
 			 *     browser);
-			 *   - the same file comes in through `@import … layer(uich-composer)`,
-			 *     printed before any theme stylesheet (composer_css_first()): the
-			 *     lowest layer of the page, so every rule of the theme or the page,
-			 *     layered or not, wins over preflight;
-			 *   - in that layer, after preflight, `revert` gives back the browser's
-			 *     default where the page had nothing else (a heading's bold, a
-			 *     list's bullets), as the page shows outside edit mode.
+			 *   - composer-page.css, the page's share of composer.css (fonts,
+			 *     keyframes, the editor's own `uich…` / `.uc-…` rules; no preflight,
+			 *     none of the panel's `.panel` / `.btn` / `.field` rules), comes in
+			 *     through `@import … layer(uich-composer)`, printed before any theme
+			 *     stylesheet (composer_css_first()): the lowest layer of the page;
+			 *   - on an older build without composer-page.css, the whole composer.css
+			 *     comes in that way instead, and after its preflight `revert` gives
+			 *     back the browser's default where the page had nothing else (a
+			 *     heading's bold, a list's bullets), as the page shows outside edit
+			 *     mode.
 			 * The counters on the composer handle below are then for the shadow root
 			 * only (it copies that inline style): `uich-html` / `uich-body` exist
 			 * only there.
@@ -1638,38 +1641,60 @@ if ( ! class_exists( 'UiChemy_Composer_Enqueue' ) ) {
 						$css_src = add_query_arg( 'ver', $css_obj->ver, $css_src );
 					}
 					$css_obj->args = 'not all';
-					$p             = ':where(:not(.uich-tw):not(.uich-tw *))';
 					wp_register_style( 'uichemy-composer-composer-layer', false, array(), UICHEMY_VERSION );
 					wp_enqueue_style( 'uichemy-composer-composer-layer' );
-					wp_add_inline_style(
-						'uichemy-composer-composer-layer',
-						'@import url("' . esc_url_raw( $css_src ) . '") layer(uich-composer);'
-						. '@layer uich-composer{'
-						// Same elements as preflight's rules (same specificity), after them.
-						. $p . ':is(html){font-family:revert;line-height:revert;-webkit-text-size-adjust:revert;tab-size:revert;}'
-						. $p . ':is(body){margin:revert;line-height:revert;}'
-						. $p . ',' . $p . '::before,' . $p . '::after{border-style:revert;border-width:revert;border-color:revert;}'
-						. $p . ':is(h1,h2,h3,h4,h5,h6){font-size:revert;font-weight:revert;}'
-						. $p . ':is(blockquote,dl,dd,h1,h2,h3,h4,h5,h6,hr,figure,p,pre){margin:revert;}'
-						. $p . ':is(ol,ul,menu){list-style:revert;margin:revert;padding:revert;}'
-						. $p . ':is(a){color:revert;text-decoration:revert;}'
-						. $p . ':is(img,svg,video,canvas,audio,iframe,embed,object){display:revert;vertical-align:revert;}'
-						. $p . ':is(img,video){max-width:revert;height:revert;}'
-						. $p . ':is(hr){height:revert;color:revert;border-top-width:revert;}'
-						. $p . ':is(table){text-indent:revert;border-color:revert;border-collapse:revert;}'
-						. $p . ':is(code,kbd,samp,pre){font-family:revert;font-size:revert;font-feature-settings:revert;font-variation-settings:revert;}'
-						. $p . ':is(button,input,optgroup,select,textarea){font-family:revert;font-feature-settings:revert;font-variation-settings:revert;font-size:revert;font-weight:revert;line-height:revert;letter-spacing:revert;color:revert;margin:revert;padding:revert;}'
-						. $p . ':is(button,[type=button],[type=reset],[type=submit]){-webkit-appearance:revert;appearance:revert;background-color:revert;background-image:revert;}'
-						. $p . ':is(input,textarea)::placeholder{opacity:revert;color:revert;}'
-						. $p . ':is(button,[role=button]){cursor:revert;}'
-						. $p . ':is(b,strong){font-weight:revert;}'
-						. $p . ':is(small){font-size:revert;}'
-						. $p . ':is(sub,sup){font-size:revert;line-height:revert;position:revert;vertical-align:revert;}'
-						. $p . ':is(fieldset){margin:revert;padding:revert;}'
-						. $p . ':is(legend){padding:revert;}'
-						. $p . ':is(textarea){resize:revert;}'
-						. '}'
-					);
+
+					/*
+					 * Even in the lowest layer, composer.css reaches every property the
+					 * page leaves unset, and the panel's rules use class names sites use
+					 * too (`.panel`, `.btn`, `.field`, `.section`, `.input`…): a site's
+					 * `.panel` card took the panel's grid-area and height, in the
+					 * logged-in view only. composer-page.css (built next to it by
+					 * webpack/composer-page-css-plugin.js) is the page's share of it:
+					 * fonts, keyframes and the editor's own `uich…` / `.uc-…` rules, with
+					 * no preflight. Older builds without it fall back to the whole file
+					 * plus the `revert` patch below.
+					 */
+					$rtl       = 'rtl' === $css_styles->text_direction && isset( $css_obj->extra['rtl'] ) && 'replace' === $css_obj->extra['rtl'];
+					$page_name = $rtl ? 'composer-page-rtl.css' : 'composer-page.css';
+					$page_file = UICHEMY_BUILD_PATH . $page_name;
+					if ( file_exists( $page_file ) ) {
+						wp_add_inline_style(
+							'uichemy-composer-composer-layer',
+							'@import url("' . esc_url_raw( add_query_arg( 'ver', filemtime( $page_file ), UICHEMY_BUILD_URL . $page_name ) ) . '") layer(uich-composer);'
+						);
+					} else {
+						$p = ':where(:not(.uich-tw):not(.uich-tw *))';
+						wp_add_inline_style(
+							'uichemy-composer-composer-layer',
+							'@import url("' . esc_url_raw( $css_src ) . '") layer(uich-composer);'
+							. '@layer uich-composer{'
+							// Same elements as preflight's rules (same specificity), after them.
+							. $p . ':is(html){font-family:revert;line-height:revert;-webkit-text-size-adjust:revert;tab-size:revert;}'
+							. $p . ':is(body){margin:revert;line-height:revert;}'
+							. $p . ',' . $p . '::before,' . $p . '::after{border-style:revert;border-width:revert;border-color:revert;}'
+							. $p . ':is(h1,h2,h3,h4,h5,h6){font-size:revert;font-weight:revert;}'
+							. $p . ':is(blockquote,dl,dd,h1,h2,h3,h4,h5,h6,hr,figure,p,pre){margin:revert;}'
+							. $p . ':is(ol,ul,menu){list-style:revert;margin:revert;padding:revert;}'
+							. $p . ':is(a){color:revert;text-decoration:revert;}'
+							. $p . ':is(img,svg,video,canvas,audio,iframe,embed,object){display:revert;vertical-align:revert;}'
+							. $p . ':is(img,video){max-width:revert;height:revert;}'
+							. $p . ':is(hr){height:revert;color:revert;border-top-width:revert;}'
+							. $p . ':is(table){text-indent:revert;border-color:revert;border-collapse:revert;}'
+							. $p . ':is(code,kbd,samp,pre){font-family:revert;font-size:revert;font-feature-settings:revert;font-variation-settings:revert;}'
+							. $p . ':is(button,input,optgroup,select,textarea){font-family:revert;font-feature-settings:revert;font-variation-settings:revert;font-size:revert;font-weight:revert;line-height:revert;letter-spacing:revert;color:revert;margin:revert;padding:revert;}'
+							. $p . ':is(button,[type=button],[type=reset],[type=submit]){-webkit-appearance:revert;appearance:revert;background-color:revert;background-image:revert;}'
+							. $p . ':is(input,textarea)::placeholder{opacity:revert;color:revert;}'
+							. $p . ':is(button,[role=button]){cursor:revert;}'
+							. $p . ':is(b,strong){font-weight:revert;}'
+							. $p . ':is(small){font-size:revert;}'
+							. $p . ':is(sub,sup){font-size:revert;line-height:revert;position:revert;vertical-align:revert;}'
+							. $p . ':is(fieldset){margin:revert;padding:revert;}'
+							. $p . ':is(legend){padding:revert;}'
+							. $p . ':is(textarea){resize:revert;}'
+							. '}'
+						);
+					}
 				} else {
 					$shadow = false; // No stylesheet to import: keep the page as it was.
 				}

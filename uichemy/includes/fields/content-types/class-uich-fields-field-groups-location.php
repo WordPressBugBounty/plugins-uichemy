@@ -151,6 +151,13 @@ class Uich_Fields_Field_Groups_Location {
 		if ( is_scalar( $actual ) && is_scalar( $value ) ) {
 			return (string) $actual === (string) $value;
 		}
+		// A checkbox (or multi select) stores the list of ticked choices, so "equals y" can only mean
+		// "y is ticked" — the way ACF reads it too. Compared as a whole list it never matched, which hid
+		// every field that depended on a checkbox. Location rules never get here with a list: rule_matches()
+		// handles array values itself before reaching this.
+		if ( is_array( $actual ) && is_scalar( $value ) ) {
+			return in_array( (string) $value, array_map( 'strval', array_filter( $actual, 'is_scalar' ) ), true );
+		}
 		return $actual === $value;
 	}
 
@@ -179,8 +186,32 @@ class Uich_Fields_Field_Groups_Location {
 		// Tolerate a value that has already been entity-encoded on its way through storage or an
 		// older save, so a rule written by the previous code keeps working.
 		$decoded = html_entity_decode( $operator, ENT_QUOTES, 'UTF-8' );
+		if ( in_array( $decoded, self::rule_operators(), true ) ) {
+			return $decoded;
+		}
 
-		return in_array( $decoded, self::rule_operators(), true ) ? $decoded : '==';
+		// ACF spells three of these operators its own way. The ACF importer up to 5.10.x stored them
+		// as they were, and they then read as "==", which hid the field. Reading them here repairs
+		// groups that were already migrated without rewriting anything stored.
+		$aliases = self::acf_operator_aliases();
+
+		return isset( $aliases[ $decoded ] ) ? $aliases[ $decoded ] : '==';
+	}
+
+	/**
+	 * ACF conditional operators that have an exact UiChemy equivalent.
+	 *
+	 * ACF's "!=contains" and the two pattern operators have none; the importer warns about and drops
+	 * those rules instead of guessing.
+	 *
+	 * @return array<string, string> ACF operator => UiChemy operator.
+	 */
+	public static function acf_operator_aliases() {
+		return array(
+			'==empty'    => 'empty',
+			'!=empty'    => '!empty',
+			'==contains' => 'contains',
+		);
 	}
 
 

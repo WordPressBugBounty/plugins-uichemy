@@ -178,14 +178,52 @@ if ( ! class_exists( 'Uich_SEO_Html' ) ) {
 			if ( in_array( $tag, array( 'script', 'style', 'template', 'noscript', 'svg' ), true ) ) {
 				return '';
 			}
+			// Hidden copies (aria-hidden clones for typewriter/marquee effects, the hidden attribute) are not page text.
+			if ( $node instanceof DOMElement
+				&& ( 'true' === strtolower( trim( $node->getAttribute( 'aria-hidden' ) ) ) || $node->hasAttribute( 'hidden' ) ) ) {
+				return '';
+			}
 			$buf = '';
 			foreach ( $node->childNodes as $child ) {
-				$buf .= self::text( $child );
-				if ( XML_ELEMENT_NODE === $child->nodeType && self::is_block( $child->nodeName ) ) {
+				$child_text = self::text( $child );
+				// A clone that repeats the text right before it ("todayyour brand today") is dropped.
+				$clone = trim( $child_text );
+				if ( XML_ELEMENT_NODE === $child->nodeType && ! self::is_block( $child->nodeName )
+					&& 'li' !== strtolower( $child->nodeName ) && self::text_len( $clone ) >= 8
+					&& substr( rtrim( $buf ), -strlen( $clone ) ) === $clone ) {
+					continue;
+				}
+				$buf       .= $child_text;
+				if ( XML_ELEMENT_NODE !== $child->nodeType ) {
+					continue;
+				}
+				if ( self::is_block( $child->nodeName ) || in_array( strtolower( $child->nodeName ), array( 'a', 'button', 'label', 'br' ), true ) ) {
+					$buf .= ' ';
+					continue;
+				}
+				/*
+				 * Two inline elements side by side ("<span>(01)</span><span>Visit Us</span>")
+				 * are separate words. One-character pieces are left joined: that is a
+				 * word split letter by letter for an animation.
+				 */
+				$next = $child->nextSibling;
+				if ( $next && XML_ELEMENT_NODE === $next->nodeType
+					&& self::text_len( $child_text ) > 1 && self::text_len( self::text( $next ) ) > 1 ) {
 					$buf .= ' ';
 				}
 			}
 			return $buf;
+		}
+
+		/**
+		 * Length of trimmed text, multibyte-safe.
+		 *
+		 * @param string $s Text.
+		 * @return int
+		 */
+		private static function text_len( $s ) {
+			$s = trim( (string) $s );
+			return function_exists( 'mb_strlen' ) ? mb_strlen( $s, 'UTF-8' ) : strlen( $s );
 		}
 
 		/**
@@ -203,10 +241,30 @@ if ( ! class_exists( 'Uich_SEO_Html' ) ) {
 			$s = preg_replace( '#<(script|style|noscript|template|svg)\b[^>]*>.*?</\1\s*>#is', ' ', $s );
 			$s = preg_replace( '#<!--.*?-->#s', ' ', $s );
 			$s = preg_replace( '#<(br|hr)\b[^>]*>#i', ' ', $s );
+			// Hidden text-only copies (aria-hidden="true" or the hidden attribute) are not page text.
+			$s = preg_replace( '#<([a-z][a-z0-9]*)\b[^>]*(?:\baria-hidden\s*=\s*["\']true["\']|\shidden(?=[\s=/>]))[^>]*>[^<]*</\1\s*>#i', ' ', $s );
+			// Links, buttons and labels sit side by side in menus and cards; a
+			// space after each keeps their words apart. Inline text tags (span,
+			// strong, em) are left alone since they can sit inside one word.
+			$s = preg_replace( '#</(a|button|label)\s*>#i', '$0 ', $s );
+			// Adjacent inline elements ("<span>(01)</span><span>Visit Us</span>") are separate
+			// words; one-character pieces (letter-by-letter animation) stay joined.
+			$s = preg_replace_callback(
+				'#>([^<]*)</(span|strong|em|b|i|small|time|mark|cite|code|abbr)\s*>(?=<(span|strong|em|b|i|small|time|mark|cite|code|abbr)\b[^>]*>([^<]*))#i',
+				static function ( $m ) {
+					// An inline clone of the same text stays glued so the dedupe below drops it.
+					return ( self::text_len( $m[1] ) > 1 && self::text_len( $m[4] ) > 1 && trim( $m[1] ) !== trim( $m[4] ) ) ? $m[0] . ' ' : $m[0];
+				},
+				$s
+			);
+			$s = preg_replace( '#<(p|div|li|h[1-6]|td|th|tr|dt|dd|blockquote|pre|section|article|header|footer|figcaption|figure|ul|ol|table|summary|details|nav|aside|main|address)\b#i', ' $0', $s );
 			$s = preg_replace( '#</(p|div|li|h[1-6]|td|th|tr|dt|dd|blockquote|pre|section|article|header|footer|figcaption|figure|ul|ol|table|summary|details|nav|aside|main|address)\s*>#i', '$0 ', $s );
 			$s = self::strip_shortcodes( $s );
 			$s = preg_replace( '#<[^>]*>#', '', (string) $s );
-			return self::squish( $s );
+			// A clone glued to its original ("your brand todayyour brand today") keeps one copy.
+			$s       = self::squish( $s );
+			$deduped = preg_replace( '#(\S.{6,39}?\S)\1#u', '$1', $s );
+			return null === $deduped ? $s : self::squish( $deduped );
 		}
 
 		/**

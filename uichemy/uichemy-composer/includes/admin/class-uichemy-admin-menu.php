@@ -860,7 +860,10 @@ if ( ! class_exists( 'UiChemy_Admin_Menu' ) ) {
 					$out[ $key ] = function_exists( 'uich_feature_stored' ) && ! uich_feature_stored( substr( $key, 8 ) ) ? 0 : 1;
 					continue;
 				}
-				$out[ $key ] = empty( $input[ $key ] ) ? 0 : 1;
+				// Text "false" is off too (empty() counted it as on); 1/0, true/false and
+				// "1"/"0" read as before.
+				$value       = isset( $input[ $key ] ) ? $input[ $key ] : null;
+				$out[ $key ] = ( is_string( $value ) ? rest_sanitize_boolean( $value ) : ! empty( $value ) ) ? 1 : 0;
 			}
 			return $out;
 		}

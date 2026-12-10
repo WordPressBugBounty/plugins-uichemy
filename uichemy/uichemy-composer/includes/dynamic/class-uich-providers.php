@@ -257,7 +257,8 @@ if ( ! class_exists( 'Uich_Post_Provider' ) ) {
 					if ( class_exists( 'Uich_Dynamic' ) && method_exists( 'Uich_Dynamic', 'expand_post_content' ) ) {
 						return Uich_Dynamic::expand_post_content( $p );
 					}
-					return apply_filters( 'the_content', $p->post_content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional WordPress core integration hook (the_content) so post content renders identically to the theme.
+					$html = apply_filters( 'the_content', $p->post_content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Intentional WordPress core integration hook (the_content) so post content renders identically to the theme.
+					return class_exists( 'UiChemy_Inert_Shortcodes' ) ? UiChemy_Inert_Shortcodes::apply( (string) $html ) : $html;
 				case 'thumbnail':
 				case 'featured_image':
 					$tid = get_post_thumbnail_id( $p );

@@ -4,7 +4,7 @@ Tags: figma to wordpress, figma to elementor, figma to gutenberg, figma to brick
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 5.10.1
+Stable tag: 5.10.2
 License: GPLv3
 License URI: https://opensource.org/licenses/GPL-3.0
 
@@ -292,6 +292,17 @@ Community support on [WordPress.org](https://wordpress.org/support/plugin/uichem
 == Changelog ==
 
 ### View full changelog and upcoming features: [uichemy.com/roadmap](https://uichemy.com/roadmap/?product=composer)
+
+= 5.10.2 = 10 December 2026
+- Added: Import AI Website Creator sites into Composer Page Builder.
+- Improved: AI Website Creator re-imports keep your edits, SKUs and SEO.
+- Improved: Clearer Publish to Astro progress with plain steps.
+- Improved: Custom Fields import from ACF, Pods and Meta Box.
+- Improved: Security for visitor and field text in templates.
+- Fixed: Page editor styles changing your site while logged in.
+- Fixed: Wrapping shortcodes and headers in block theme templates.
+- Fixed: Composer plan buyers seeing Upgrade to Pro in the dashboard.
+- Fixed: Various minor bugs and design improvements.
 
 = 5.10.1 = 7 December 2026
 - Improved: WordPress 7.2 compatibility.

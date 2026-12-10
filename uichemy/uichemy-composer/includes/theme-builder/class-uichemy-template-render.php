@@ -51,6 +51,14 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		private static $block_templates = array();
 
 		/**
+		 * Shortcode blocks (md5 of their text) whose shortcode runs after the
+		 * block renders, see template_markup_shortcodes().
+		 *
+		 * @var array<string,bool>
+		 */
+		private static $deferred_shortcode_blocks = array();
+
+		/**
 		 * The template being rendered right now, or 0 outside one.
 		 *
 		 * @return int
@@ -847,23 +855,23 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 				}
 				// Render the block content. Block "supports" inline styles print
 				// alongside the markup; base block-library CSS is enqueued via
-				// enqueue_block_styles(). Shortcodes run block by block on what
-				// the author wrote (block_markup_shortcodes(), rendered_block_shortcodes()),
-				// synced patterns included, never over the finished page, so
-				// text a block prints (a comment author's name, a post title)
-				// is never read as a shortcode.
+				// enqueue_block_styles(). Shortcodes run on what the author wrote
+				// (template_markup_shortcodes()), never over the finished page, so
+				// text a block prints (a comment author's name, a post title) is
+				// never read as a shortcode.
 				self::$block_templates[] = (int) $id;
 				if ( 1 === count( self::$block_templates ) ) {
-					add_filter( 'render_block_data', array( __CLASS__, 'block_markup_shortcodes' ), 10, 1 );
+					add_filter( 'render_block_data', array( __CLASS__, 'block_markup_shortcodes' ), 10, 3 );
 					add_filter( 'render_block', array( __CLASS__, 'rendered_block_shortcodes' ), 10, 2 );
 				}
 				try {
-					return do_blocks( (string) $post->post_content );
+					return do_blocks( self::template_markup_shortcodes( (string) $post->post_content ) );
 				} finally {
 					array_pop( self::$block_templates );
 					if ( ! self::$block_templates ) {
 						remove_filter( 'render_block_data', array( __CLASS__, 'block_markup_shortcodes' ), 10 );
 						remove_filter( 'render_block', array( __CLASS__, 'rendered_block_shortcodes' ), 10 );
+						self::$deferred_shortcode_blocks = array();
 					}
 				}
 			}
@@ -899,32 +907,117 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		}
 
 		/**
-		 * Blocks whose finished output runs shortcodes, as the whole template did
-		 * up to 5.9.1: the Shortcode block (after its wpautop, so a shortcode's
-		 * HTML is not given p and br tags) and the UiChemy Composer block (its
-		 * dynamic values escape [ and ], see Uich_Twig).
+		 * Run shortcodes on a block editor template's own markup, before its
+		 * blocks render, so a shortcode can wrap whole blocks ([x] … blocks …
+		 * [/x]) as it did up to 5.9.1, while text the blocks print later never
+		 * runs as a shortcode.
 		 *
-		 * @param string|null $name Block name.
-		 * @return bool
+		 * Kept out of this pass, and put back as written:
+		 * - block delimiters (`<!-- wp:… {attributes} -->`), so a shortcode is
+		 *   never run inside a block's JSON attributes;
+		 * - a Shortcode block whose shortcodes start and end inside it. It runs
+		 *   after the block's own wpautop (rendered_block_shortcodes()), so the
+		 *   shortcode's HTML is not given p and br tags. One that opens or closes
+		 *   a wrapper across other blocks stays in this pass.
+		 *
+		 * @param string $markup Template post_content.
+		 * @return string
 		 */
-		private static function runs_on_output( $name ) {
-			return 'core/shortcode' === $name || 'uichemy/composer' === $name;
+		private static function template_markup_shortcodes( $markup ) {
+			if ( false === strpos( $markup, '[' ) ) {
+				return $markup;
+			}
+			$kept  = array();
+			$token = static function ( $text ) use ( &$kept ) {
+				$key          = '<!--uich-tpl-keep-' . count( $kept ) . '-->';
+				$kept[ $key ] = $text;
+				return $key;
+			};
+
+			if ( preg_match_all( '#<!--\s+wp:(?:core/)?shortcode(?:\s+\{.*?\})?\s+-->(.*?)<!--\s+/wp:(?:core/)?shortcode\s+-->#s', $markup, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+				$out  = '';
+				$last = 0;
+				foreach ( $m as $match ) {
+					list( $whole, $at ) = $match[0];
+					$inner               = $match[1][0];
+					$out                .= substr( $markup, $last, $at - $last );
+					$last                = $at + strlen( $whole );
+					if ( self::shortcode_block_self_contained( $inner, substr( $markup, $last ) ) ) {
+						self::$deferred_shortcode_blocks[ md5( $inner ) ] = true;
+						$out .= $token( $whole );
+					} else {
+						$out .= $whole;
+					}
+				}
+				$markup = $out . substr( $markup, $last );
+			}
+
+			$markup = preg_replace_callback(
+				'#<!--\s+/?wp:.*?-->#s',
+				static function ( $m ) use ( $token ) {
+					return $token( $m[0] );
+				},
+				$markup
+			);
+
+			return strtr( do_shortcode( $markup ), $kept );
 		}
 
 		/**
-		 * `render_block_data` while a block editor template renders: shortcodes
-		 * in a block's own markup (what the author wrote, never what a dynamic
-		 * block prints) run before the block renders.
+		 * Whether a Shortcode block's shortcodes all start and end inside it: no
+		 * closing tag of its own, and no tag it opens is closed further on.
+		 *
+		 * @param string $inner Shortcode block text.
+		 * @param string $after Template markup after the block.
+		 * @return bool
+		 */
+		private static function shortcode_block_self_contained( $inner, $after ) {
+			if ( false !== strpos( $inner, '[/' ) ) {
+				return false;
+			}
+			if ( preg_match_all( '/(?<!\[)\[([a-zA-Z0-9_-]+)(?=[\s\]\/])/', $inner, $tags ) ) {
+				foreach ( array_unique( $tags[1] ) as $tag ) {
+					if ( false !== stripos( $after, '[/' . $tag . ']' ) ) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		/**
+		 * Whether a parsed block renders inside a synced pattern (its markup is
+		 * the pattern's, which template_markup_shortcodes() never saw).
+		 *
+		 * @param mixed $parent Parent WP_Block, or null at the top level.
+		 * @return bool
+		 */
+		private static function inside_pattern( $parent ) {
+			if ( ! $parent instanceof WP_Block ) {
+				return false;
+			}
+			$pb = $parent->parsed_block;
+			return ( isset( $pb['blockName'] ) && 'core/block' === $pb['blockName'] ) || ! empty( $pb['uichInPattern'] );
+		}
+
+		/**
+		 * `render_block_data` while a block editor template renders: inside a
+		 * synced pattern, shortcodes in each block's own markup (what the author
+		 * wrote, never what a dynamic block prints) run before the block renders.
+		 * The template's own blocks had theirs run by template_markup_shortcodes().
 		 *
 		 * @param array $parsed Parsed block.
+		 * @param array $source Parsed block before other filters.
+		 * @param mixed $parent Parent WP_Block, or null.
 		 * @return array
 		 */
-		public static function block_markup_shortcodes( $parsed ) {
-			if ( ! is_array( $parsed ) || empty( $parsed['innerContent'] ) || ! is_array( $parsed['innerContent'] ) || ! self::in_block_template() ) {
+		public static function block_markup_shortcodes( $parsed, $source = null, $parent = null ) {
+			if ( ! is_array( $parsed ) || ! self::in_block_template() || ! self::inside_pattern( $parent ) ) {
 				return $parsed;
 			}
-			$name = isset( $parsed['blockName'] ) ? $parsed['blockName'] : null;
-			if ( self::runs_on_output( $name ) ) {
+			$parsed['uichInPattern'] = true;
+			$name                    = isset( $parsed['blockName'] ) ? $parsed['blockName'] : null;
+			if ( 'core/shortcode' === $name || 'uichemy/composer' === $name || empty( $parsed['innerContent'] ) || ! is_array( $parsed['innerContent'] ) ) {
 				return $parsed;
 			}
 			$changed = false;
@@ -941,8 +1034,10 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		}
 
 		/**
-		 * `render_block` while a block editor template renders: the Shortcode and
-		 * Composer blocks run shortcodes on their output (runs_on_output()).
+		 * `render_block` while a block editor template renders: shortcodes run on
+		 * the output of the UiChemy Composer block (author HTML; its dynamic
+		 * values are made inert) and of a Shortcode block that was kept for after
+		 * its wpautop (template_markup_shortcodes()) or sits in a synced pattern.
 		 *
 		 * @param string $html  Rendered block.
 		 * @param array  $block Parsed block.
@@ -950,8 +1045,14 @@ if ( ! class_exists( 'UiChemy_Template_Render' ) ) {
 		 */
 		public static function rendered_block_shortcodes( $html, $block ) {
 			$name = is_array( $block ) && isset( $block['blockName'] ) ? $block['blockName'] : null;
-			if ( ! self::runs_on_output( $name ) || ! is_string( $html ) || false === strpos( $html, '[' ) || ! self::in_block_template() ) {
+			if ( ( 'core/shortcode' !== $name && 'uichemy/composer' !== $name ) || ! is_string( $html ) || false === strpos( $html, '[' ) || ! self::in_block_template() ) {
 				return $html;
+			}
+			if ( 'core/shortcode' === $name && empty( $block['uichInPattern'] ) ) {
+				$inner = isset( $block['innerHTML'] ) ? (string) $block['innerHTML'] : '';
+				if ( empty( self::$deferred_shortcode_blocks[ md5( $inner ) ] ) ) {
+					return $html;
+				}
 			}
 			return do_shortcode( $html );
 		}

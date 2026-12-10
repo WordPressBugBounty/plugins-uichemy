@@ -76,7 +76,7 @@ if ( ! class_exists( 'Uich_ND_Settings' ) ) {
 		public static function default_builder( $mode = '' ) {
 			$limits = array(
 				'figma'   => array( 'elementor', 'bricks', 'gutenberg' ),
-				'scratch' => array( 'elementor', 'gutenberg' ),
+				'scratch' => array( 'composer', 'elementor', 'gutenberg' ),
 			);
 			$fits   = static function ( $id ) use ( $mode, $limits ) {
 				return '' === $mode || ! isset( $limits[ $mode ] ) || in_array( $id, $limits[ $mode ], true );

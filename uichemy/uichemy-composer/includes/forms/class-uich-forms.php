@@ -174,7 +174,13 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 					// handler can enforce them server-side (the browser check alone is bypassable).
 					// Always sent, even with no rules, so a submission WITHOUT a valid
 					// one can be refused: leaving the field out skipped every check (I-02).
+					$m[2]   = self::add_choice_values( $m[2] );
 					$schema = self::extract_schema( $m[2] );
+					// Readable name for the submissions list: the form's own name, else
+					// the page title + " form". Only used while the key is generic.
+					if ( 'form' === $form_key ) {
+						$schema['name'] = self::form_display_name( $attrs, $pid );
+					}
 					// The form's actions and subject are signed with the schema (security audit
 					// A04-C1); the plain hidden fields below stay for older runtimes.
 					$schema['actions'] = preg_match( '/data-atom-actions\s*=\s*["\']([^"\']*)["\']/i', $attrs, $sa ) ? $sa[1] : null;
@@ -219,6 +225,28 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 
 			self::print_runtime();
 			return $html;
+		}
+
+		/**
+		 * A form's readable name: data-form-name, name or id attribute, else
+		 * "<page title> form".
+		 *
+		 * @param string $attrs   The <form> tag's attributes.
+		 * @param int    $post_id Post the form is on.
+		 * @return string
+		 */
+		private static function form_display_name( $attrs, $post_id ) {
+			foreach ( array( 'data-form-name', 'name', 'id' ) as $attr ) {
+				if ( preg_match( '/(?<![\w-])' . preg_quote( $attr, '/' ) . '\s*=\s*(["\'])(.*?)\1/i', $attrs, $am ) ) {
+					$name = trim( sanitize_text_field( html_entity_decode( $am[2], ENT_QUOTES, 'UTF-8' ) ) );
+					if ( '' !== $name ) {
+						return 'id' === $attr || 'name' === $attr ? self::humanize( $name ) : $name;
+					}
+				}
+			}
+			$title = $post_id ? trim( wp_strip_all_tags( get_the_title( $post_id ) ) ) : '';
+			/* translators: %s: page title. */
+			return '' !== $title ? sprintf( __( '%s form', 'uichemy' ), $title ) : __( 'Form', 'uichemy' );
 		}
 
 		/** Print the tiny submit handler once per page. */
@@ -756,6 +784,12 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 			}
 
 			// Enforce the required / email rules recorded when the form was rendered.
+			// A checkbox with no value="" attribute submits "on"; store it as "Yes".
+			foreach ( (array) ( is_array( $schema ) && isset( $schema['checkbox'] ) ? $schema['checkbox'] : array() ) as $cb ) {
+				if ( isset( $values[ $cb ] ) && 'on' === $values[ $cb ] ) {
+					$values[ $cb ] = __( 'Yes', 'uichemy' );
+				}
+			}
 			$errors = self::validate_values( $values, $schema );
 
 			/**
@@ -845,27 +879,35 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 				$actions = array( 'save_db', 'email' );
 			}
 
+			// The form's own <label> text names a column when the markup has one.
+			$labels = ( is_array( $schema ) && isset( $schema['labels'] ) && is_array( $schema['labels'] ) ) ? array_map( 'sanitize_text_field', $schema['labels'] ) : array();
+
+			// The readable name signed into the schema (form id / name / page title)
+			// is the display name; the stored key stays the posted one.
+			$form_name = self::humanize( $form_key );
+			if ( is_array( $schema ) && ! empty( $schema['name'] ) ) {
+				$form_name = sanitize_text_field( (string) $schema['name'] );
+			}
+
 			$submission_id = 0;
 			if ( in_array( 'save_db', $actions, true ) ) {
 				$snapshot = array();
 				foreach ( $values as $k => $v ) {
 					$snapshot[] = array(
 						'key'   => $k,
-						'label' => self::humanize( $k ),
+						'label' => isset( $labels[ $k ] ) && '' !== $labels[ $k ] ? sanitize_text_field( $labels[ $k ] ) : self::humanize( $k ),
 					);
 				}
+				$client        = self::visitor_info();
 				$submission_id = Uich_Forms_DB::add(
 					array(
 						'form_key'        => $form_key,
-						'form_name'       => self::humanize( $form_key ),
+						'form_name'       => $form_name,
 						'widget_id'       => $widget_id,
 						'post_id'         => $post_id,
 						'user_id'         => $user_id,
-						// Visitor IPs and user agents are not kept. The columns stay
-						// (older rows, schema), written empty. The rate limit only
-						// holds a hash of the IP, briefly.
-						'user_ip'         => '',
-						'user_agent'      => '',
+						'user_ip'         => $client['ip'],
+						'user_agent'      => $client['agent'],
 						'referer'         => isset( $params['_uich_referer'] ) ? esc_url_raw( $params['_uich_referer'] ) : '',
 						'fields_snapshot' => wp_json_encode( $snapshot ),
 						'meta'            => wp_json_encode(
@@ -909,6 +951,8 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 					'to'      => ! empty( $cfg['email_to'] ) ? $cfg['email_to'] : '',
 					'from'    => ! empty( $cfg['email_from'] ) ? $cfg['email_from'] : '',
 					'reply'   => ! empty( $cfg['email_reply'] ) ? $cfg['email_reply'] : '',
+					'labels'  => $labels,
+					'form_name' => $form_name,
 				);
 				$ok    = self::send_email( $form_key, $values, $post_id, $opts );
 				$log[] = array(
@@ -1027,6 +1071,8 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 			$email    = array();
 			$files    = array();
 			$fields   = array();
+			$checkbox = array();
+			$labels   = self::extract_labels( $form_html );
 			if ( ! preg_match_all( '/<(input|select|textarea|button)\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i', (string) $form_html, $controls, PREG_SET_ORDER ) ) {
 				return array(
 					'required' => array(),
@@ -1074,13 +1120,71 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 				if ( 'email' === $type ) {
 					$email[ $key ] = true;
 				}
+				if ( 'checkbox' === $type && ! preg_match( '/(?<![\w-])value\s*=/i', $attrs ) ) {
+					$checkbox[ $key ] = true;
+				}
 			}
-			return array(
+			$out = array(
 				'required' => array_keys( $required ),
 				'email'    => array_keys( $email ),
 				'files'    => array_keys( $files ),
 				'fields'   => array_keys( $fields ),
 			);
+			if ( $checkbox ) {
+				$out['checkbox'] = array_keys( $checkbox );
+			}
+			$labels = array_intersect_key( $labels, $fields );
+			if ( $labels ) {
+				$out['labels'] = $labels;
+			}
+			return $out;
+		}
+
+		/**
+		 * Map each field's request key to its <label> text: <label for="id"> pointing
+		 * at a control's id, or a <label> wrapping the control.
+		 *
+		 * @param string $form_html Inner HTML of the <form>.
+		 * @return array<string,string>
+		 */
+		private static function extract_labels( $form_html ) {
+			$form_html = (string) $form_html;
+			$key_of    = static function ( $attrs ) {
+				if ( ! preg_match( '/(?<![\w-])name\s*=\s*(["\'])(.*?)\1/i', $attrs, $nm ) ) {
+					return '';
+				}
+				return str_replace( array( ' ', '.' ), '_', preg_replace( '/\[.*$/', '', $nm[2] ) );
+			};
+			$clean     = static function ( $html ) {
+				$text = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $html ) ) );
+				$text = rtrim( $text, " *:\t" );
+				return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 80 ) : substr( $text, 0, 80 );
+			};
+			$by_id = array();
+			if ( preg_match_all( '/<(?:input|select|textarea)\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i', $form_html, $ctl, PREG_SET_ORDER ) ) {
+				foreach ( $ctl as $c ) {
+					$key = $key_of( $c[1] );
+					if ( '' !== $key && preg_match( '/(?<![\w-])id\s*=\s*(["\'])(.*?)\1/i', $c[1], $im ) ) {
+						$by_id[ $im[2] ] = $key;
+					}
+				}
+			}
+			$labels = array();
+			if ( preg_match_all( '/<label\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>(.*?)<\/label>/is', $form_html, $lbls, PREG_SET_ORDER ) ) {
+				foreach ( $lbls as $l ) {
+					$key = '';
+					if ( preg_match( '/(?<![\w-])for\s*=\s*(["\'])(.*?)\1/i', $l[1], $fm ) && isset( $by_id[ $fm[2] ] ) ) {
+						$key = $by_id[ $fm[2] ];
+					} elseif ( preg_match( '/<(?:input|select|textarea)\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i', $l[2], $inner ) ) {
+						$key = $key_of( $inner[1] );
+					}
+					$text = $clean( preg_replace( '/<(select|textarea)\b.*?<\/\1>/is', '', $l[2] ) );
+					if ( '' !== $key && '' !== $text && 0 !== strpos( $key, '_uich_' ) && ! isset( $labels[ $key ] ) ) {
+						$labels[ $key ] = $text;
+					}
+				}
+			}
+			return $labels;
 		}
 
 		/**
@@ -1149,6 +1253,7 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 					'subject' => '',
 					'from'    => '',
 					'reply'   => '',
+					'labels'  => array(),
 				)
 			);
 
@@ -1157,12 +1262,13 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 
 			$subject = '' !== $opts['subject']
 				? $opts['subject']
-				: sprintf( /* translators: %s form name */ __( 'New submission: %s', 'uichemy' ), self::humanize( $form_key ) );
+				: sprintf( /* translators: %s form name */ __( 'New submission: %s', 'uichemy' ), '' !== (string) ( isset( $opts['form_name'] ) ? $opts['form_name'] : '' ) ? $opts['form_name'] : self::humanize( $form_key ) );
 			$subject = apply_filters( 'uich_form_email_subject', $subject, $form_key );
 
 			$lines = array();
 			foreach ( $values as $k => $v ) {
-				$lines[] = self::humanize( $k ) . ': ' . ( is_array( $v ) ? implode( ', ', $v ) : $v );
+				$name    = isset( $opts['labels'][ $k ] ) && '' !== $opts['labels'][ $k ] ? $opts['labels'][ $k ] : self::humanize( $k );
+				$lines[] = $name . ': ' . ( is_array( $v ) ? implode( ', ', $v ) : $v );
 			}
 			$lines[] = '';
 			$lines[] = __( 'Page:', 'uichemy' ) . ' ' . get_permalink( $post_id );
@@ -1437,6 +1543,125 @@ if ( ! class_exists( 'Uich_Forms' ) ) {
 			}
 			set_transient( $key, $count + 1, $window );
 			return true;
+		}
+
+		/**
+		 * The visitor's IP address and user agent for the submission record.
+		 *
+		 * Not stored by default (privacy: submissions have not kept either since
+		 * forms DB 1.2.3). Return true from `uich_form_store_visitor_info` to
+		 * store both.
+		 *
+		 * @return array{ip:string,agent:string}
+		 */
+		private static function visitor_info() {
+			/**
+			 * Whether to store the submitter's IP address and user agent.
+			 *
+			 * @param bool $store Default false.
+			 */
+			if ( ! apply_filters( 'uich_form_store_visitor_info', false ) ) {
+				return array(
+					'ip'    => '',
+					'agent' => '',
+				);
+			}
+			$ip = (string) self::client_ip();
+			$ip = filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated -- isset() checked inline.
+			$agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+			$agent = function_exists( 'mb_substr' ) ? mb_substr( $agent, 0, 255 ) : substr( $agent, 0, 255 );
+			return array(
+				'ip'    => $ip,
+				'agent' => $agent,
+			);
+		}
+
+		/**
+		 * Give valueless checkbox / radio inputs their label text as value, so a
+		 * picked chip submits "Sales" instead of the browser default "on". Inputs
+		 * with no label text are left alone, and so is a checkbox with no sibling
+		 * of the same name (a lone consent box still saves "Yes").
+		 *
+		 * @param string $form_html Inner HTML of the <form>.
+		 * @return string
+		 */
+		private static function add_choice_values( $form_html ) {
+			$ctl_re = '/<input\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/i';
+			$name_of = static function ( $attrs ) {
+				return preg_match( '/(?<![\w-])name\s*=\s*(["\']?)([^"\'\s>]*)\1/i', $attrs, $nm ) ? preg_replace( '/\[\]$/', '', $nm[2] ) : '';
+			};
+			// Checkbox names used by two or more checkboxes (a group).
+			$checkbox_count = array();
+			if ( preg_match_all( $ctl_re, (string) $form_html, $all ) ) {
+				foreach ( $all[1] as $attrs ) {
+					if ( preg_match( '/(?<![\w-])type\s*=\s*["\']?checkbox\b/i', $attrs ) ) {
+						$n                    = $name_of( $attrs );
+						$checkbox_count[ $n ] = isset( $checkbox_count[ $n ] ) ? $checkbox_count[ $n ] + 1 : 1;
+					}
+				}
+			}
+			$is_bare = static function ( $attrs ) use ( $name_of, $checkbox_count ) {
+				if ( ! preg_match( '/(?<![\w-])type\s*=\s*["\']?(checkbox|radio)\b/i', $attrs, $tm ) || preg_match( '/(?<![\w-])value\s*=/i', $attrs ) ) {
+					return false;
+				}
+				if ( 'checkbox' === strtolower( $tm[1] ) ) {
+					$n = $name_of( $attrs );
+					return '' !== $n && isset( $checkbox_count[ $n ] ) && $checkbox_count[ $n ] >= 2;
+				}
+				return true;
+			};
+			$clean = static function ( $html ) {
+				$text = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $html ) ) );
+				return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 190 ) : substr( $text, 0, 190 );
+			};
+			$set_value = static function ( $tag, $text ) {
+				return preg_replace( '/\s*\/?>$/', ' value="' . esc_attr( $text ) . '"$0', $tag, 1 );
+			};
+
+			// Text of every <label for="id">.
+			$for = array();
+			if ( preg_match_all( '/<label\b((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>(.*?)<\/label>/is', $form_html, $lbls, PREG_SET_ORDER ) ) {
+				foreach ( $lbls as $l ) {
+					if ( preg_match( '/(?<![\w-])for\s*=\s*(["\'])(.*?)\1/i', $l[1], $fm ) ) {
+						$text = $clean( $l[2] );
+						if ( '' !== $text ) {
+							$for[ $fm[2] ] = $text;
+						}
+					}
+				}
+			}
+
+			// Inputs wrapped in their <label>.
+			$form_html = preg_replace_callback(
+				'/(<label\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>)(.*?)(<\/label>)/is',
+				static function ( $l ) use ( $ctl_re, $is_bare, $clean, $set_value ) {
+					if ( ! preg_match_all( $ctl_re, $l[2], $inputs ) || 1 !== count( $inputs[0] ) || ! $is_bare( $inputs[1][0] ) ) {
+						return $l[0];
+					}
+					$text = $clean( $l[2] );
+					if ( '' === $text ) {
+						return $l[0];
+					}
+					return $l[1] . str_replace( $inputs[0][0], $set_value( $inputs[0][0], $text ), $l[2] ) . $l[3];
+				},
+				(string) $form_html
+			);
+
+			// Inputs pointed at by <label for="id">.
+			if ( $for ) {
+				$form_html = preg_replace_callback(
+					$ctl_re,
+					static function ( $c ) use ( $for, $is_bare, $set_value ) {
+						if ( ! $is_bare( $c[1] ) || ! preg_match( '/(?<![\w-])id\s*=\s*(["\'])(.*?)\1/i', $c[1], $im ) || ! isset( $for[ $im[2] ] ) ) {
+							return $c[0];
+						}
+						return $set_value( $c[0], $for[ $im[2] ] );
+					},
+					$form_html
+				);
+			}
+			return $form_html;
 		}
 
 		private static function humanize( $key ) {

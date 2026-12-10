@@ -52,12 +52,26 @@
 		return false;
 	}
 
-	/** Mirrors rule_values_equal(): scalars compare as strings, everything else strictly. */
+	/** Mirrors acf_operator_aliases(). */
+	var ACF_OPERATORS = { '==empty': 'empty', '!=empty': '!empty', '==contains': 'contains' };
+
+	/** Mirrors rule_values_equal(): scalars compare as strings, a list holds the value, everything else strictly. */
 	function valuesEqual( actual, value ) {
 		var aScalar = actual === null || [ 'string', 'number', 'boolean' ].indexOf( typeof actual ) !== -1;
 		var bScalar = value === null || [ 'string', 'number', 'boolean' ].indexOf( typeof value ) !== -1;
 		if ( aScalar && bScalar ) {
 			return String( actual === null ? '' : actual ) === String( value === null ? '' : value );
+		}
+		// A checkbox stores the ticked choices as a list: "equals y" means y is ticked.
+		if ( Array.isArray( actual ) && bScalar ) {
+			var want = String( value === null ? '' : value );
+			for ( var i = 0; i < actual.length; i++ ) {
+				var entry = actual[ i ];
+				if ( ( typeof entry === 'string' || typeof entry === 'number' || typeof entry === 'boolean' ) && String( entry ) === want ) {
+					return true;
+				}
+			}
+			return false;
 		}
 		return actual === value;
 	}
@@ -197,6 +211,10 @@
 				}
 				var name = rule.field || '';
 				var op = typeof rule.operator === 'string' && rule.operator !== '' ? rule.operator : '==';
+				// ACF spellings stored by older imports; mirrors sanitize_rule_operator().
+				if ( Object.prototype.hasOwnProperty.call( ACF_OPERATORS, op ) ) {
+					op = ACF_OPERATORS[ op ];
+				}
 				var want = typeof rule.value === 'undefined' ? '' : rule.value;
 				var actual = Object.prototype.hasOwnProperty.call( values, name ) ? values[ name ] : '';
 				var ok;

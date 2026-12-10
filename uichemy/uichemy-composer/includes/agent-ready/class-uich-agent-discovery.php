@@ -466,6 +466,10 @@ if ( ! class_exists( 'Uich_Agent_Discovery' ) ) {
 			);
 			$here  = Uich_Agent_Urls::request_url();
 			$agent = Uich_Agent_Urls::md_url( $here );
+			// The address comes from the request. Its brackets are percent-encoded (the
+			// same URL to a browser), so a later shortcode pass cannot read one as a tag.
+			$here  = str_replace( array( '[', ']' ), array( '%5B', '%5D' ), (string) $here );
+			$agent = str_replace( array( '[', ']' ), array( '%5B', '%5D' ), (string) $agent );
 			return sprintf(
 				'<nav class="uich-agent-switch" aria-label="%1$s"><a href="%2$s" aria-current="page">%3$s</a> <a href="%4$s" rel="alternate" type="text/markdown">%5$s</a></nav>',
 				esc_attr__( 'Page format', 'uichemy' ),

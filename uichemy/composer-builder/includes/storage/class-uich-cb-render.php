@@ -97,6 +97,12 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 			// owns the content has already had its say.
 			add_filter( 'the_content', array( __CLASS__, 'maybe_render' ), 20 );
 
+			// Which post's content each the_content run is for, when a document's
+			// dynamic data expands another post (expanded_post_id()). Read before
+			// Uich_Dynamic pushes the page as the document at priority 0.
+			add_filter( 'the_content', array( __CLASS__, 'note_expanded_post' ), -1 );
+			add_filter( 'the_content', array( __CLASS__, 'forget_expanded_post' ), PHP_INT_MAX );
+
 			// The storage layer asks for HTML whenever a document is saved or a
 			// revision restored; answering here is what keeps post_content and
 			// the AST describing the same page. See Uich_CB_WPContent.
@@ -191,7 +197,19 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 			// answer is nothing — not $content, which is the document's own
 			// post_content mirror with its Twig tokens still raw.
 			if ( isset( self::$rendering[ $post_id ] ) ) {
-				return '';
+				// Unless it is ANOTHER post's content, expanded from inside this
+				// document (`{{ p.content }}` of a post in a loop): get_the_ID()
+				// is still this page there, but the content is that post's.
+				$other = self::expanded_post_id();
+				if ( ! $other || $other === $post_id ) {
+					return '';
+				}
+				if ( isset( self::$rendering[ $other ] ) || ! Uich_CB_Content::is_enabled( $other ) || post_password_required( $other ) ) {
+					return $content;
+				}
+				// That post is a builder page too: its document, not its mirror.
+				$html = self::renderer_available() ? self::render_page( $other, false ) : '';
+				return '' === $html ? $content : self::content_filters( $html );
 			}
 
 			// Inside another document's render: its `{{ post.content }}` asking
@@ -240,6 +258,52 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 		}
 
 		/**
+		 * The post whose content the_content is running for when a document's
+		 * dynamic data expands another post (Uich_Dynamic::expand_post_content()),
+		 * or 0 when it is not that.
+		 *
+		 * @return int
+		 */
+		private static function expanded_post_id() {
+			return self::$expanded ? (int) end( self::$expanded ) : 0;
+		}
+
+		/**
+		 * Posts whose content the_content is running for, innermost last (0 =
+		 * not an expanded post). See note_expanded_post().
+		 *
+		 * @var int[]
+		 */
+		private static $expanded = array();
+
+		/**
+		 * `the_content` start: note the post Uich_Dynamic::expand_post_content()
+		 * is expanding, if any.
+		 *
+		 * @param string $content Content.
+		 * @return string
+		 */
+		public static function note_expanded_post( $content ) {
+			$id = 0;
+			if ( class_exists( 'Uich_Dynamic' ) && method_exists( 'Uich_Dynamic', 'expanding_post_content' ) && Uich_Dynamic::expanding_post_content() ) {
+				$id = (int) Uich_Dynamic::current_document_id();
+			}
+			self::$expanded[] = $id;
+			return $content;
+		}
+
+		/**
+		 * `the_content` end: undo note_expanded_post().
+		 *
+		 * @param string $content Content.
+		 * @return string
+		 */
+		public static function forget_expanded_post( $content ) {
+			array_pop( self::$expanded );
+			return $content;
+		}
+
+		/**
 		 * What WordPress does to post content, done to the builder's output.
 		 *
 		 * The document replaces the_content at priority 20, after core's own
@@ -276,10 +340,35 @@ if ( ! class_exists( 'Uich_CB_Render' ) ) {
 			$html = do_shortcode( $html );
 
 			if ( function_exists( 'wp_filter_content_tags' ) ) {
+				/*
+				 * Images imported from a website carry wp-image-{id} so they get
+				 * srcset/sizes. Not width/height: an imported design that sizes
+				 * an image by width only (no height:auto) would be stretched by a
+				 * height attribute. Every other image keeps core's default.
+				 */
+				add_filter( 'wp_img_tag_add_width_and_height_attr', array( __CLASS__, 'skip_size_attrs_on_imported' ), 99, 4 );
 				$html = wp_filter_content_tags( $html, 'the_content' );
+				remove_filter( 'wp_img_tag_add_width_and_height_attr', array( __CLASS__, 'skip_size_attrs_on_imported' ), 99 );
 			}
 
 			return $html;
+		}
+
+		/**
+		 * wp_img_tag_add_width_and_height_attr: leave width/height off images
+		 * that the website import downloaded, keep core's choice for the rest.
+		 *
+		 * @param bool   $value         Whether to add the attributes.
+		 * @param string $image         The img tag.
+		 * @param string $context       Filter context.
+		 * @param int    $attachment_id Attachment ID.
+		 * @return bool
+		 */
+		public static function skip_size_attrs_on_imported( $value, $image = '', $context = '', $attachment_id = 0 ) {
+			if ( $attachment_id && '' !== (string) get_post_meta( (int) $attachment_id, '_uich_webpage_source', true ) ) {
+				return false;
+			}
+			return $value;
 		}
 
 		/**

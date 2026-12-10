@@ -562,6 +562,13 @@ class Uich_Webpage_Auth {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			if ( 'http_request_failed' === $response->get_error_code() ) {
+				// Raw transport text stays out of the visible message.
+				wp_die(
+					esc_html__( 'Could not reach the UiChemy server. Check your internet connection or firewall and try again.', 'uichemy' ) .
+					'<!-- error_detail: ' . esc_html( $response->get_error_message() ) . ' -->'
+				);
+			}
 			wp_die(
 				esc_html__( 'Failed to connect to the app. Please try again.', 'uichemy' ) .
 				'<br><br>' .
@@ -602,10 +609,7 @@ class Uich_Webpage_Auth {
 					wp_die( esc_html__( 'Invalid or expired identity token from the app. Please try signing in again.', 'uichemy' ) );
 				}
 				$this->store_token( self::OPTION_ID_TOKEN, $body['id_token'] );
-				update_option( self::OPTION_USER_INFO, $user_info, false );
-				if ( isset( $user_info['sub'] ) && is_string( $user_info['sub'] ) ) {
-					update_option( self::OPTION_USER_ID, sanitize_text_field( $user_info['sub'] ), false );
-				}
+				$this->store_user_identity( $user_info );
 			}
 
 			// Record this connection on the app side (which site + that it's the
@@ -1002,8 +1006,13 @@ class Uich_Webpage_Auth {
 	 * @return string|false Bearer token, or false when the site isn't connected.
 	 */
 	protected function get_api_bearer() {
-		$cached = get_transient( self::TRANSIENT_API_JWT );
+		$stored = get_transient( self::TRANSIENT_API_JWT );
+		$cached = $this->decrypt_token( $stored );
 		if ( is_string( $cached ) && '' !== $cached ) {
+			if ( 0 !== strpos( (string) $stored, 'uichenc2:' ) ) {
+				// Cached in plain text by an older version: drop it so the next call mints an encrypted one.
+				delete_transient( self::TRANSIENT_API_JWT );
+			}
 			return $cached;
 		}
 
@@ -1038,7 +1047,11 @@ class Uich_Webpage_Auth {
 		$expires_in = (int) $body['expiresIn'];
 		$margin     = min( 60, (int) floor( $expires_in / 2 ) );
 		$ttl        = max( 1, $expires_in - $margin );
-		set_transient( self::TRANSIENT_API_JWT, $body['token'], $ttl );
+		// Cached encrypted only, like the OAuth tokens; without encryption it is not cached.
+		$encrypted_jwt = $this->encrypt_token( $body['token'] );
+		if ( false !== $encrypted_jwt ) {
+			set_transient( self::TRANSIENT_API_JWT, $encrypted_jwt, $ttl );
+		}
 
 		return $body['token'];
 	}
@@ -1065,7 +1078,15 @@ class Uich_Webpage_Auth {
 	 * @return array|false
 	 */
 	public function get_user_info() {
-		return get_option( self::OPTION_USER_INFO, false );
+		$stored = get_option( self::OPTION_USER_INFO, false );
+		if ( is_array( $stored ) ) {
+			// Saved in plain text by an older version: re-store it encrypted.
+			$this->store_user_identity( $stored );
+			return $stored;
+		}
+		$json = $this->decrypt_token( $stored );
+		$info = is_string( $json ) ? json_decode( $json, true ) : null;
+		return is_array( $info ) ? $info : false;
 	}
 
 	/**
@@ -1074,7 +1095,32 @@ class Uich_Webpage_Auth {
 	 * @return string|false
 	 */
 	public function get_user_id() {
-		return get_option( self::OPTION_USER_ID, false );
+		$stored = get_option( self::OPTION_USER_ID, false );
+		$id     = $this->decrypt_token( $stored );
+		$this->upgrade_legacy_token( self::OPTION_USER_ID, $stored, $id );
+		return $id;
+	}
+
+	/**
+	 * Store the signed-in user's info (name, email, ...) and id, encrypted at rest.
+	 *
+	 * Uses the same scheme as the OAuth tokens. When encryption is unavailable
+	 * nothing is written, so the identity is never kept in plain text.
+	 *
+	 * @param array $user_info Decoded id_token payload.
+	 * @return void
+	 */
+	protected function store_user_identity( $user_info ) {
+		if ( ! is_array( $user_info ) ) {
+			return;
+		}
+		$json = wp_json_encode( $user_info, JSON_UNESCAPED_UNICODE );
+		if ( ! is_string( $json ) || ! $this->store_token( self::OPTION_USER_INFO, $json ) ) {
+			return;
+		}
+		if ( isset( $user_info['sub'] ) && is_string( $user_info['sub'] ) ) {
+			$this->store_token( self::OPTION_USER_ID, sanitize_text_field( $user_info['sub'] ) );
+		}
 	}
 
 	/**
@@ -1171,10 +1217,7 @@ class Uich_Webpage_Auth {
 			$this->store_token( self::OPTION_ID_TOKEN, $body['id_token'] );
 			$user_info = $this->decode_jwt_payload( $body['id_token'] );
 			if ( $user_info && $this->validate_id_token_payload( $user_info ) ) {
-				update_option( self::OPTION_USER_INFO, $user_info, false );
-				if ( isset( $user_info['sub'] ) && is_string( $user_info['sub'] ) ) {
-					update_option( self::OPTION_USER_ID, sanitize_text_field( $user_info['sub'] ), false );
-				}
+				$this->store_user_identity( $user_info );
 			}
 		}
 

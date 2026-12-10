@@ -117,6 +117,11 @@ class Uich_Fields_Import_REST {
 								'type'        => 'object',
 								'default'     => array(),
 							),
+							'overwrite'      => array(
+								'description' => __( 'Replace values UiChemy already holds with the source values. On by default; turn it off to keep values edited in UiChemy.', 'uichemy' ),
+								'type'        => 'boolean',
+								'default'     => true,
+							),
 							'confirm'        => array(
 								'description' => __( 'Acknowledge that the dry run was reviewed.', 'uichemy' ),
 								'type'        => 'boolean',
@@ -150,6 +155,11 @@ class Uich_Fields_Import_REST {
 								'description' => __( 'Accepted key renames from the dry run, as { cpt: {old:new}, taxonomy: {old:new} }.', 'uichemy' ),
 								'type'        => 'object',
 								'default'     => array(),
+							),
+							'overwrite'      => array(
+								'description' => __( 'Replace values UiChemy already holds with the source values. On by default; turn it off to keep values edited in UiChemy.', 'uichemy' ),
+								'type'        => 'boolean',
+								'default'     => true,
 							),
 							'confirm'        => array(
 								'description' => __( 'Acknowledge that the dry run was reviewed.', 'uichemy' ),
@@ -316,6 +326,7 @@ class Uich_Fields_Import_REST {
 				'disable_source' => (bool) $request->get_param( 'disable_source' ),
 				'import_values'  => (bool) $request->get_param( 'import_values' ),
 				'key_map'        => (array) $request->get_param( 'key_map' ),
+				'overwrite'      => (bool) $request->get_param( 'overwrite' ),
 			)
 		);
 		return is_wp_error( $out ) ? $out : rest_ensure_response( $out );
@@ -343,6 +354,7 @@ class Uich_Fields_Import_REST {
 			array(
 				'disable_source' => (bool) $request->get_param( 'disable_source' ),
 				'key_map'        => (array) $request->get_param( 'key_map' ),
+				'overwrite'      => (bool) $request->get_param( 'overwrite' ),
 			)
 		);
 		return is_wp_error( $out ) ? $out : rest_ensure_response( $out );
